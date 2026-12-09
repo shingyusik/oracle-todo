@@ -250,11 +250,7 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
           returnFocusRef={linearReturnFocusRef}
           redirectResult={linear.redirectResult}
           onSynced={() => {
-            if (controller.refreshTodoData) {
-              void controller.refreshTodoData();
-            } else {
-              controller.reloadDashboard();
-            }
+            void controller.refreshTodoData?.();
           }}
           onClose={() => setLinear(null)}
         />

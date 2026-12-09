@@ -2,16 +2,20 @@ import {
   IconCashBanknote as Banknote,
   IconCalendar as CalendarDays,
   IconChevronDown as ChevronDown,
+  IconChevronUp as ChevronUp,
   IconFolder as Folder,
   IconHeartbeat as HeartPulse,
-  IconLayoutDashboard as LayoutDashboard,
   IconListCheck as ListTodo,
+  IconStar as Star,
 } from "@tabler/icons-react";
 import React from "react";
 
 import {
+  favoritePageLabel,
   workbenchNavigation,
+  type MainTabId,
   type NavigationTab,
+  type WorkbenchSelection,
   type WorkbenchTabId,
 } from "@/domain/workbench/navigation";
 import type { WorkbenchController } from "@/features/workbench/model/workbench-model";
@@ -23,16 +27,20 @@ type TreeSidebarProps = {
   onNavigate?: () => void;
 };
 
+type ExpandedTreeState = Omit<WorkbenchSelection, "mainTabId"> & {
+  mainTabId: MainTabId | null;
+};
+
 export function TreeSidebar({
   controller,
   ariaLabel,
   mobile = false,
   onNavigate,
 }: TreeSidebarProps) {
-  const { selection, selectTab } = controller;
-  const [expanded, setExpanded] = React.useState(selection);
+  const { selection, selectTab, favoritePages, favoritesError, moveFavoritePage } = controller;
+  const [expanded, setExpanded] = React.useState<ExpandedTreeState>(selection);
   React.useEffect(() => setExpanded(selection), [selection, mobile]);
-  const tree = mobile ? expanded : selection;
+  const tree: ExpandedTreeState = mobile ? expanded : selection;
   const todoVisible = tree.mainTabId === "todo";
   function selectParent(tabId: "todo" | "ledger" | "health" | "workspace" | "planner") {
     if (!mobile) {
@@ -44,7 +52,7 @@ export function TreeSidebar({
         const key = tabId === "workspace" ? "workspaceExpanded" : "plannerExpanded";
         return { ...current, [key]: !current[key] };
       }
-      const mainTabId = current.mainTabId === tabId ? "dashboard" : tabId;
+      const mainTabId = current.mainTabId === tabId ? null : tabId;
       return {
         ...current,
         mainTabId,
@@ -62,7 +70,10 @@ export function TreeSidebar({
         data-active={tree.mainTabId === selection.mainTabId && tab.id === selection.leafTabId}
         aria-current={tree.mainTabId === selection.mainTabId && tab.id === selection.leafTabId ? "page" : undefined}
         onClick={() => {
-          selectTab(tab.id as WorkbenchTabId, mobile ? tree.mainTabId : undefined);
+          selectTab(
+            tab.id as WorkbenchTabId,
+            mobile && tree.mainTabId ? tree.mainTabId : undefined,
+          );
           onNavigate?.();
         }}
       >
@@ -72,21 +83,63 @@ export function TreeSidebar({
 
   return (
     <nav className="tree-sidebar" aria-label={ariaLabel}>
-      <button
-        type="button"
-        className="tree-sidebar-tab tree-sidebar-top-level"
-        data-active={selection.mainTabId === "dashboard"}
-        aria-current={
-          selection.leafTabId === "dashboard" ? "page" : undefined
-        }
-        onClick={() => {
-          selectTab("dashboard");
-          onNavigate?.();
-        }}
-      >
-        <LayoutDashboard aria-hidden="true" />
-        Dashboard
-      </button>
+      <section className="tree-sidebar-favorites" aria-label="Favorites">
+        <div className="tree-sidebar-favorites-heading">
+          <Star size={14} aria-hidden="true" />
+          <span>Favorites</span>
+        </div>
+        {favoritePages.length === 0 ? (
+          <p className="tree-sidebar-favorites-empty">No favorites yet</p>
+        ) : (
+          <ul className="tree-sidebar-favorites-list">
+            {favoritePages.map((pageId, index) => {
+              const label = favoritePageLabel(pageId);
+              const active = selection.leafTabId === pageId;
+              return (
+                <li key={pageId} className="tree-sidebar-favorite-item">
+                  <button
+                    type="button"
+                    className="tree-sidebar-tab tree-sidebar-favorite-link"
+                    data-active={active}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      selectTab(pageId);
+                      onNavigate?.();
+                    }}
+                  >
+                    {label}
+                  </button>
+                  <div className="tree-sidebar-favorite-actions">
+                    <button
+                      type="button"
+                      className="tree-sidebar-favorite-move"
+                      aria-label={`Move ${label} up`}
+                      disabled={index === 0}
+                      onClick={() => moveFavoritePage(pageId, -1)}
+                    >
+                      <ChevronUp size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="tree-sidebar-favorite-move"
+                      aria-label={`Move ${label} down`}
+                      disabled={index === favoritePages.length - 1}
+                      onClick={() => moveFavoritePage(pageId, 1)}
+                    >
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {favoritesError ? (
+          <p className="tree-sidebar-favorites-error" role="alert">
+            {favoritesError}
+          </p>
+        ) : null}
+      </section>
       <div className="tree-sidebar-divider" role="separator" />
       <button
         type="button"

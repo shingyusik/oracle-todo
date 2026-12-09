@@ -24,10 +24,6 @@ use serde_json::json;
 
 pub use auth::{AuthConfigError, SecretToken, UiSessionToken, load_bearer, load_bearer_from_env};
 pub use config::{AuthMode, RavenApiConfig, ServerBind};
-pub use dto::dashboard::{
-    DashboardResponse, DomainProjection, HealthDashboard, LedgerDashboard, RecentActivityItem,
-    TodoDashboard,
-};
 pub use error::{ApiError, ApiErrorBody};
 pub use google_calendar::GoogleCalendar;
 pub use linear::Linear;
@@ -101,7 +97,6 @@ pub(crate) fn build_router(
             "/v1/preferences/",
             get(routes::preferences::invalid_route).put(routes::preferences::invalid_route),
         )
-        .nest("/v1/dashboard", routes::dashboard::router())
         .nest("/v1/preferences", routes::preferences::router())
         .nest("/v1/todo", routes::todo::router(&state)?)
         .nest("/v1/ledger", routes::ledger::router())

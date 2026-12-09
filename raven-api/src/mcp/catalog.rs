@@ -44,13 +44,7 @@ impl Spec {
 }
 
 pub(super) fn build() -> Vec<Spec> {
-    let mut tools = vec![Spec::new(
-        "raven_dashboard",
-        "Read the UI Dashboard across all domains; failures remain isolated.",
-        "GET",
-        "/api/v1/dashboard",
-        object(&[], &[]),
-    )];
+    let mut tools = Vec::new();
     for (domain, scopes) in [
         ("todo", TODO_SCOPES),
         ("ledger", LEDGER_SCOPES),

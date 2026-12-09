@@ -22,7 +22,6 @@ mod update;
 pub use creation::{
     CreateArea, ProposeEvent, ProposeGoal, ProposeProject, ProposeRoutine, ProposeTask,
 };
-pub use queries::TodoDashboardSummary;
 pub use update::UpdateItem;
 
 pub struct TodoService {

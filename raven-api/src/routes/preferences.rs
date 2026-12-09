@@ -9,9 +9,10 @@ use serde_json::Value;
 use crate::{ApiError, RavenApiState};
 
 const MAX_BODY_BYTES: usize = 16 * 1024;
-const KEYS: [&str; 4] = [
+const KEYS: [&str; 5] = [
     "planner.v1",
     "workspace.views.v1",
+    "workbench.favorites.v1",
     "ledger.views.v1",
     "health.views.v1",
 ];

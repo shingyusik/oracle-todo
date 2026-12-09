@@ -45,6 +45,10 @@ async fn required_namespaces_round_trip_exact_json_without_collisions() {
             "planner.v1",
             json!({"filters": ["active"], "nested": {"x": 1}}),
         ),
+        (
+            "workbench.favorites.v1",
+            json!({"pages": ["todo/today", "ledger/transactions"]}),
+        ),
         ("ledger.views.v1", json!({"columns": ["date", "amount"]})),
         ("health.views.v1", json!({"days": 30, "categories": []})),
     ];

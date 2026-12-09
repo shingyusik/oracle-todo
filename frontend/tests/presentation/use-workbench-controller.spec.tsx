@@ -66,11 +66,12 @@ describe("useWorkbenchController", () => {
     vi.unstubAllGlobals();
   });
 
-  it("starts on the dashboard panel", () => {
+  it("starts on the daily panel when no favorites are saved", () => {
     const { result } = renderHook(() => useWorkbenchController());
 
-    expect(result.current.selection.leafTabId).toBe("dashboard");
-    expect(result.current.panel.title).toBe("Dashboard");
+    expect(result.current.selection.mainTabId).toBe("todo");
+    expect(result.current.selection.leafTabId).toBe("daily");
+    expect(result.current.panel.title).toBe("Daily");
   });
 
   it("reloads external ToDo changes without closing creation or replacing the detail snapshot", async () => {
@@ -110,28 +111,6 @@ describe("useWorkbenchController", () => {
     expect(hook.result.current.detailItem).toBe(original);
     await act(() => hook.result.current.patchWorkspaceItem(original.id, { title: "My draft" }));
     expect(patches[0].expected_updated_at).toBe(original.updated_at);
-    hook.unmount();
-  });
-
-  it.each([false, true])("keeps an SSE dashboard resync newer than a delayed initial read (failed=%s)", async (failed) => {
-    let notify!: (event: MessageEvent<string>) => void;
-    let finishInitial!: (response: Response) => void;
-    let calls = 0;
-    vi.stubGlobal("EventSource", class {
-      addEventListener(_name: string, listener: typeof notify) { notify = listener; }
-      close() {}
-    });
-    const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
-    vi.stubGlobal("fetch", vi.fn((url: string) => {
-      if (url === "/api/v1/todo/items" && ++calls === 1) return new Promise<Response>((resolve) => { finishInitial = resolve; });
-      if (url === "/api/v1/todo/items" && failed) return Promise.reject(new Error("offline"));
-      return Promise.resolve(json(url.startsWith("/api/v1/preferences/") ? null : [todoTableRecord("newest")]));
-    }));
-    const hook = renderHook(() => useWorkbenchController());
-    await act(async () => notify(new MessageEvent("changes", { data: '{"domains":["todo"]}' })));
-    await act(async () => finishInitial(json([todoTableRecord("stale")])));
-    expect(hook.result.current.workspaceItems.status).toBe(failed ? "error" : "loaded");
-    expect(hook.result.current.workspaceItems.allItems.map(({ id }) => id)).toEqual(failed ? [] : ["newest"]);
     hook.unmount();
   });
 
@@ -183,7 +162,6 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => {
       if (url === "/api/v1/todo/items") {
         richCalls += 1;
-        if (richCalls === 1) return new Promise(() => {});
         return new Promise((resolve) => { resolveRich = resolve; });
       }
       if (url.startsWith("/api/v1/preferences/")) {
@@ -200,7 +178,7 @@ describe("useWorkbenchController", () => {
       second = result.current.ensureTodoReferenceData!();
     });
     expect(first).toBe(second);
-    expect(richCalls).toBe(2);
+    expect(richCalls).toBe(1);
     await act(async () => resolveRich({
       ok: true,
       json: async () => [{ id: "area-1", type: "area", title: "Area", status: "active" }],
@@ -208,7 +186,7 @@ describe("useWorkbenchController", () => {
     await expect(first).resolves.toBe(true);
     expect(result.current.workspaceItems.relatedItems.areas).toEqual({ "area-1": "Area" });
     await expect(result.current.ensureTodoReferenceData!()).resolves.toBe(true);
-    expect(richCalls).toBe(2);
+    expect(richCalls).toBe(1);
   });
 
   it("invalidates rich references after a mutation", async () => {
@@ -216,12 +194,11 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
       if (url === "/api/v1/todo/items") {
         richCalls += 1;
-        if (richCalls === 1) return new Promise(() => {});
         return Promise.resolve({
           ok: true,
           json: async () => [{
             ...todoTableRecord("task-1"),
-            title: richCalls === 3 ? "Changed" : "task-1",
+            title: richCalls === 2 ? "Changed" : "task-1",
           }],
         });
       }
@@ -239,11 +216,11 @@ describe("useWorkbenchController", () => {
     const { result } = renderHook(() => useWorkbenchController());
 
     await act(() => result.current.ensureTodoReferenceData!());
-    expect(richCalls).toBe(2);
+    expect(richCalls).toBe(1);
     await act(() => result.current.patchWorkspaceItem("task-1", { title: "Changed" }));
     await act(() => result.current.ensureTodoReferenceData!());
 
-    expect(richCalls).toBe(3);
+    expect(richCalls).toBe(2);
     expect(result.current.resolveTodoItem?.("task-1")?.title).toBe("Changed");
   });
 
@@ -708,360 +685,103 @@ describe("useWorkbenchController", () => {
     });
   });
 
-  it("loads all items when the initial Dashboard is selected", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) =>
-        Promise.resolve({
-          ok: true,
-          json: async () =>
-            url === "/api/v1/todo/items"
-              ? [
-                  {
-                    id: "area",
-                    type: "area",
-                    title: "Health",
-                    status: "active",
-                  },
-                ]
-              : [],
-        }),
-      ),
-    );
-
-    const { result } = renderHook(() => useWorkbenchController());
-
-    await waitFor(() =>
-      expect(result.current.workspaceItems.allItems).toHaveLength(1),
-    );
-    expect(fetch).toHaveBeenCalledWith("/api/v1/todo/items");
-  });
-
-  it("opens a Daily Planner date from a Dashboard destination", () => {
-    const { result } = renderHook(() => useWorkbenchController());
-
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "daily",
-        date: "2026-07-25",
-      }),
-    );
-
-    expect(result.current.selection.leafTabId).toBe("daily");
-    expect(result.current.planner.dailyDate).toBe("2026-07-25");
-  });
-
-  it("opens a Weekly Planner date from a Dashboard destination", () => {
-    const { result } = renderHook(() => useWorkbenchController());
-
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "weekly",
-        weekStart: "2026-07-20",
-      }),
-    );
-
-    expect(result.current.selection.leafTabId).toBe("weekly");
-    expect(result.current.planner.weeklyDate).toBe("2026-07-20");
-  });
-
-  it.each([
-    [
-      "daily",
-      { kind: "daily", date: "2026-07-25" },
-      "daily.today",
-      "weekly.day-grid",
-    ],
-    [
-      "daily-overdue",
-      { kind: "daily-overdue", date: "2026-07-26" },
-      "daily.overdue",
-      "weekly.day-grid",
-    ],
-    [
-      "weekly",
-      { kind: "weekly", weekStart: "2026-07-20" },
-      "weekly.day-grid",
-      "daily.today",
-    ],
-  ] as const)(
-    "resets visible Planner tabs on Dashboard %s re-entry",
-    (kind, destination, targetTableId, unrelatedTableId) => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn((_url: string, init?: RequestInit) =>
-          init?.method === "PUT"
-            ? Promise.resolve({ ok: true, json: async () => null })
-            : new Promise(() => {})
-        ),
-      );
-      const { result } = renderHook(() => useWorkbenchController());
-      const targetLeaf = kind === "weekly" ? "weekly" : "daily";
-
-      act(() => result.current.selectTab(targetLeaf));
-      act(() => {
-        result.current.createPlannerTableTab(targetTableId, "Second");
-        result.current.createPlannerTableTab(unrelatedTableId, "Unrelated");
-      });
-      const targetSecondId =
-        result.current.plannerTableTabs(targetTableId).tabs[1]!.id;
-      const unrelatedSecondId =
-        result.current.plannerTableTabs(unrelatedTableId).tabs[1]!.id;
-      expect(result.current.plannerTableTabs(targetTableId).activeTabId).toBe(
-        targetSecondId,
-      );
-
-      act(() => result.current.selectTab("dashboard"));
-      expect(result.current.selection.leafTabId).toBe("dashboard");
-      expect(result.current.plannerTabConfirmation).toBeNull();
-
-      act(() => result.current.navigateDashboard(destination));
-
-      expect(result.current.selection.leafTabId).toBe(targetLeaf);
-      expect(result.current.plannerTabConfirmation).toBeNull();
-      if (kind === "weekly") {
-        expect(result.current.planner.weeklyDate).toBe(destination.weekStart);
-      } else {
-        expect(result.current.planner.dailyDate).toBe(destination.date);
-      }
-      const visibleTableIds = targetLeaf === "weekly"
-        ? [
-            "weekly.month-goals",
-            "weekly.week-goals",
-            "weekly.day-grid",
-          ] as const
-        : [
-            "daily.today",
-            "daily.overdue",
-            "daily.unscheduled",
-          ] as const;
-      for (const tableId of visibleTableIds) {
-        const tableTabs = result.current.plannerTableTabs(tableId);
-        expect(tableTabs.activeTabId).toBe(tableTabs.tabs[0]?.id);
-        expect(tableTabs.draftSettings).toEqual(tableTabs.tabs[0]?.settings);
-      }
-      expect(
-        result.current.plannerTableTabs(unrelatedTableId).activeTabId,
-      ).toBe(unrelatedSecondId);
-    },
-  );
-
-  it("opens an Area detail from the Dashboard snapshot without refetching items", async () => {
-    const fetchMock = vi.fn((url: string) => Promise.resolve({
-      ok: true,
-      json: async () => url === "/api/v1/todo/items"
-        ? [{ id: "area-1", type: "area", title: "Health", status: "active" }]
-        : [],
-    }));
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useWorkbenchController());
-    await waitFor(() =>
-      expect(result.current.workspaceItems.status).toBe("loaded"),
-    );
-
-    const itemCalls = fetchMock.mock.calls.filter(([url]) => url === "/api/v1/todo/items").length;
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "area-detail",
-        itemId: "area-1",
-      }),
-    );
-
-    expect(result.current.selection.leafTabId).toBe("areas");
-    await waitFor(() => expect(result.current.detailItem?.id).toBe("area-1"));
-    expect(fetchMock.mock.calls.filter(([url]) => url === "/api/v1/todo/items")).toHaveLength(itemCalls);
-  });
-
-  it("waits for the target list refresh before opening a Project detail", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((url: string) =>
-        Promise.resolve({
-          ok: true,
-          json: async () =>
-            url === "/api/v1/todo/items"
-              ? [
-                  {
-                    id: "project-1",
-                    type: "project",
-                    title: "Launch",
-                    status: "active",
-                  },
-                ]
-              : [],
-        }),
-      ),
-    );
-    const { result } = renderHook(() => useWorkbenchController());
-    await waitFor(() =>
-      expect(result.current.workspaceItems.status).toBe("loaded"),
-    );
-
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "project-detail",
-        itemId: "project-1",
-      }),
-    );
-
-    expect(result.current.selection.leafTabId).toBe("projects");
-    await waitFor(() =>
-      expect(result.current.detailItem?.id).toBe("project-1"),
-    );
-  });
-
-  it("does not refetch Dashboard detail data after navigation", async () => {
-    let requestMode: "dashboard" | "area-failure" | "projects" = "dashboard";
+  it("lands on the first saved favorite page on startup", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) => {
-        if (url === "/api/v1/todo/items" && requestMode === "area-failure") {
-          return Promise.reject(new Error("unavailable"));
+        if (url === "/api/v1/preferences/workbench.favorites.v1") {
+          return Promise.resolve(
+            new Response(JSON.stringify({ pages: ["transactions", "diet"] }), {
+              headers: { "content-type": "application/json" },
+            }),
+          );
         }
-
-        return Promise.resolve({
-          ok: true,
-          json: async () =>
-            url === "/api/v1/todo/items" && requestMode === "projects"
-              ? [
-                  {
-                    id: "area-1",
-                    type: "area",
-                    title: "Health",
-                    status: "active",
-                  },
-                ]
-              : [],
-        });
+        return new Promise(() => {});
       }),
     );
+
     const { result } = renderHook(() => useWorkbenchController());
+
     await waitFor(() =>
-      expect(result.current.workspaceItems.status).toBe("loaded"),
+      expect(result.current.favoritePages).toEqual(["transactions", "diet"]),
     );
-
-    requestMode = "area-failure";
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "area-detail",
-        itemId: "area-1",
-      }),
-    );
-    await waitFor(() => expect(result.current.workspaceItems.status).toBe("loaded"));
-
-    requestMode = "projects";
-    act(() => result.current.selectTab("projects"));
-    await waitFor(() =>
-      expect(result.current.workspaceItems.status).toBe("loaded"),
-    );
-
-    expect(result.current.detailItem).toBeNull();
+    expect(result.current.selection.mainTabId).toBe("ledger");
+    expect(result.current.selection.leafTabId).toBe("transactions");
   });
 
-  it("clears a Dashboard detail when navigating to another workspace", async () => {
+  it("does not hijack navigation if the user already navigated before favorites finish loading", async () => {
+    let resolveFavorites!: (response: Response) => void;
     vi.stubGlobal(
       "fetch",
       vi.fn((url: string) => {
-        return Promise.resolve({
-          ok: true,
-          json: async () => url === "/api/v1/todo/items"
-              ? [
-                  {
-                    id: "area-1",
-                    type: "area",
-                    title: "Health",
-                    status: "active",
-                  },
-                ]
-              : [],
-        });
+        if (url === "/api/v1/preferences/workbench.favorites.v1") {
+          return new Promise<Response>((resolve) => {
+            resolveFavorites = resolve;
+          });
+        }
+        return new Promise(() => {});
       }),
     );
+
     const { result } = renderHook(() => useWorkbenchController());
+    act(() => result.current.selectTab("accounts"));
+    expect(result.current.selection.leafTabId).toBe("accounts");
+
+    await act(async () => {
+      resolveFavorites(
+        new Response(JSON.stringify({ pages: ["diet", "daily"] }), {
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    });
+
     await waitFor(() =>
-      expect(result.current.workspaceItems.status).toBe("loaded"),
+      expect(result.current.favoritePages).toEqual(["diet", "daily"]),
     );
+    expect(result.current.selection.leafTabId).toBe("accounts");
+  });
 
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "area-detail",
-        itemId: "area-1",
+  it("toggles, reorders, persists, and rolls back favorites on save failure", async () => {
+    const writes: Array<{ url: string; body: unknown }> = [];
+    let failNextWrite = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url === "/api/v1/preferences/workbench.favorites.v1" && init?.method === "PUT") {
+          writes.push({ url, body: JSON.parse(String(init.body)) });
+          if (failNextWrite) {
+            failNextWrite = false;
+            return Promise.resolve(new Response(null, { status: 500 }));
+          }
+          return Promise.resolve(new Response(null, { status: 204 }));
+        }
+        if (url === "/api/v1/preferences/workbench.favorites.v1") {
+          return Promise.resolve(new Response(null, { status: 404 }));
+        }
+        return new Promise(() => {});
       }),
     );
-    await waitFor(() => expect(result.current.detailItem?.id).toBe("area-1"));
 
-    act(() => result.current.selectTab("projects"));
+    const { result } = renderHook(() => useWorkbenchController());
+    await waitFor(() => expect(result.current.favoritePages).toEqual([]));
+
+    act(() => result.current.toggleFavoritePage("daily"));
+    act(() => result.current.toggleFavoritePage("transactions"));
+    expect(result.current.favoritePages).toEqual(["daily", "transactions"]);
+    expect(result.current.isFavoritePage("daily")).toBe(true);
+
+    act(() => result.current.moveFavoritePage("transactions", -1));
+    expect(result.current.favoritePages).toEqual(["transactions", "daily"]);
+    await waitFor(() => expect(writes).toHaveLength(3));
+    expect(writes[2]?.body).toEqual({ value: { pages: ["transactions", "daily"] } });
+
+    failNextWrite = true;
+    act(() => result.current.toggleFavoritePage("diet"));
+    expect(result.current.favoritePages).toEqual(["transactions", "daily", "diet"]);
     await waitFor(() =>
-      expect(result.current.workspaceItems.status).toBe("loaded"),
+      expect(result.current.favoritePages).toEqual(["transactions", "daily"]),
     );
-
-    expect(result.current.detailItem).toBeNull();
-  });
-
-  it("routes Dashboard workspace summaries without opening an item", () => {
-    const { result } = renderHook(() => useWorkbenchController());
-
-    act(() => result.current.navigateDashboard({ kind: "areas" }));
-    expect(result.current.selection.leafTabId).toBe("areas");
-    expect(result.current.detailItem).toBeNull();
-
-    act(() => result.current.navigateDashboard({ kind: "projects" }));
-    expect(result.current.selection.leafTabId).toBe("projects");
-    expect(result.current.detailItem).toBeNull();
-
-    act(() => result.current.navigateDashboard({ kind: "tasks" }));
-    expect(result.current.selection.leafTabId).toBe("tasks");
-
-    act(() => result.current.navigateDashboard({ kind: "events" }));
-    expect(result.current.selection.leafTabId).toBe("events");
-
-    act(() => result.current.navigateDashboard({ kind: "routines" }));
-    expect(result.current.selection.leafTabId).toBe("routines");
-  });
-
-  it("routes the overdue summary to Daily on today without changing any item", () => {
-    const fetchMock = vi.fn((_url: string, _init?: RequestInit) =>
-      new Promise(() => {}),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useWorkbenchController());
-
-    act(() =>
-      result.current.navigateDashboard({
-        kind: "daily-overdue",
-        date: "2026-07-23",
-      }),
-    );
-
-    expect(result.current.selection.leafTabId).toBe("daily");
-    expect(result.current.planner.dailyDate).toBe("2026-07-23");
-    expect(result.current.detailItem).toBeNull();
-    expect(
-      fetchMock.mock.calls.filter(([, init]) =>
-        ["POST", "PUT", "PATCH", "DELETE"].includes(
-          (init as RequestInit | undefined)?.method ?? "",
-        ),
-      ),
-    ).toHaveLength(0);
-  });
-
-  it("repeats only the Dashboard all-items request when retrying", async () => {
-    const fetchMock = vi.fn((_url: string) =>
-      Promise.resolve({ ok: true, json: async () => [] }),
-    );
-    vi.stubGlobal("fetch", fetchMock);
-    const { result } = renderHook(() => useWorkbenchController());
-    const allItemCalls = () =>
-      fetchMock.mock.calls.filter(([url]) => url === "/api/v1/todo/items");
-
-    await waitFor(() => expect(allItemCalls()).toHaveLength(1));
-    act(() => result.current.reloadDashboard());
-    await waitFor(() => expect(allItemCalls()).toHaveLength(2));
-    expect(
-      fetchMock.mock.calls.filter(([url]) =>
-        String(url).startsWith("/api/v1/todo/items?type="),
-      ),
-    ).toHaveLength(0);
+    expect(result.current.favoritesError).toBe("Could not save favorites.");
   });
 
   it("migrates each table from its tab's former shared settings", async () => {
@@ -1824,6 +1544,7 @@ describe("useWorkbenchController", () => {
   it("selects areas under todo when workspace is clicked", () => {
     const { result } = renderHook(() => useWorkbenchController());
 
+    act(() => result.current.selectTab("todo"));
     act(() => result.current.selectTab("workspace"));
 
     expect(result.current.selection).toEqual({
@@ -1952,6 +1673,7 @@ describe("useWorkbenchController", () => {
   it("selects yearly under the planner sibling branch", () => {
     const { result } = renderHook(() => useWorkbenchController());
 
+    act(() => result.current.selectTab("todo"));
     act(() => result.current.selectTab("planner"));
 
     expect(result.current.selection).toEqual({
@@ -1968,6 +1690,7 @@ describe("useWorkbenchController", () => {
   it("toggles workspace children from the rail control", () => {
     const { result } = renderHook(() => useWorkbenchController());
 
+    act(() => result.current.selectTab("todo"));
     act(() => result.current.selectTab("workspace"));
     act(() => result.current.toggleWorkspaceExpansion());
 
@@ -1997,6 +1720,7 @@ describe("useWorkbenchController", () => {
   it("keeps workspace and planner expanded independently", () => {
     const { result } = renderHook(() => useWorkbenchController());
 
+    act(() => result.current.selectTab("todo"));
     act(() => result.current.selectTab("workspace"));
     act(() => result.current.selectTab("planner"));
 
@@ -2101,6 +1825,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -2151,6 +1876,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -2219,6 +1945,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -2274,6 +2001,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -2322,6 +2050,7 @@ describe("useWorkbenchController", () => {
     );
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -2371,6 +2100,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -2423,6 +2153,7 @@ describe("useWorkbenchController", () => {
     );
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     act(() => result.current.selectTab("workspace"));
 
@@ -3349,6 +3080,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -3401,6 +3133,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -3465,6 +3198,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -3535,6 +3269,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -3597,6 +3332,7 @@ describe("useWorkbenchController", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("planner");
@@ -3664,6 +3400,7 @@ describe("useWorkbenchController", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("planner");
@@ -3735,6 +3472,7 @@ describe("useWorkbenchController", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -3807,6 +3545,7 @@ describe("useWorkbenchController", () => {
       }),
     );
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -3952,6 +3691,7 @@ describe("useWorkbenchController", () => {
     );
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -4089,6 +3829,7 @@ describe("useWorkbenchController", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await act(async () => {
       result.current.selectTab("workspace");
@@ -4357,6 +4098,7 @@ describe("useWorkbenchController", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
 
     await waitFor(() => expect(result.current.workspaceItems.status).toBe("loaded"));
     expect(result.current.workspaceItems.allItems).toHaveLength(1);
@@ -4577,6 +4319,7 @@ describe("useWorkbenchController", () => {
       ),
     );
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
     act(() => {
       result.current.selectTab("workspace");
       result.current.selectTab("tasks");
@@ -4617,6 +4360,7 @@ describe("useWorkbenchController", () => {
       ),
     );
     const { result } = renderHook(() => useWorkbenchController());
+    await act(() => result.current.ensureTodoReferenceData!());
     act(() => {
       result.current.selectTab("workspace");
       result.current.selectTab("tasks");

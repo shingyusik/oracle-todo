@@ -4,15 +4,24 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDataChanges } from "@/lib/data-changes";
 
 import {
+  type FavoritePageId,
   type LeafTabId,
   type WorkbenchSelection,
   type WorkbenchTabId,
+  isFavoritePageId,
   resolveInitialSelection,
   resolveSelection,
   toggleTodoGroupExpansion,
   toggleWorkspaceExpansion,
 } from "@/domain/workbench/navigation";
-import type { DashboardDestination } from "@/features/dashboard/model/dashboard-navigation";
+import {
+  loadFavoritePages,
+  saveFavoritePages,
+} from "@/features/favorites/api/favorites-api";
+import {
+  moveFavoritePageInList,
+  toggleFavoritePageList,
+} from "@/features/favorites/model/favorites-model";
 import {
   loadTodoTableLookups,
   plannerTodoTableScope,
@@ -100,12 +109,6 @@ import {
 import { decodeApiError, RavenApiError } from "@/lib/raven-api";
 
 type WorkspaceItemType = "area" | "project" | "routine" | "task" | "event" | "goal";
-type DashboardDetailLeafTabId = "areas" | "projects";
-type PendingDashboardDetail = {
-  itemId: string;
-  targetLeafTabId: DashboardDetailLeafTabId;
-  requestId: number | null;
-};
 type PendingPlannerSettingsCommand = {
   apply: (planner: PlannerControls) => PlannerControls;
   persist: boolean;
@@ -855,8 +858,12 @@ export function useWorkbenchController(): WorkbenchController {
     detailOpenGeneration.current += 1;
     setDetailItem(item);
   };
-  const [dashboardReload, setDashboardReload] = useState(0);
-  const pendingDashboardDetail = useRef<PendingDashboardDetail | null>(null);
+  const [favoritePages, setFavoritePages] = useState<FavoritePageId[]>([]);
+  const [favoritesError, setFavoritesError] = useState<string | null>(null);
+  const favoritePagesRef = useRef<FavoritePageId[]>([]);
+  const userNavigatedRef = useRef(false);
+  const favoritesWriteTailRef = useRef(Promise.resolve());
+  const favoritesWriteGenerationRef = useRef(0);
   const pendingTaskCreation = useRef(false);
   const itemMutationTails = useRef(new Map<string, Promise<void>>());
   const itemTransitions = useRef(
@@ -970,21 +977,23 @@ export function useWorkbenchController(): WorkbenchController {
       if (todoReferenceGeneration.current !== generation) return false;
       rememberTodoItems(allItems);
       todoReferenceLoaded.current = true;
-      setWorkspaceItems((current) => ({
-        ...current,
-        status: "loaded",
-        allItems,
-        tagOptions: collectTagOptions(allItems),
-        relatedItems: buildRelatedItems(allItems),
-      }));
+      setWorkspaceItems((current) => {
+        const leaf = selectionStateRef.current.leafTabId;
+        const type = workspaceItemTypes[leaf];
+        const plannerTypes = plannerItemTypes[leaf];
+        return {
+          ...current,
+          status: "loaded",
+          items: allItems.filter((item) =>
+            type ? item.type === type : Boolean(plannerTypes?.includes(item.type as WorkspaceItemType)),
+          ),
+          allItems,
+          tagOptions: collectTagOptions(allItems),
+          relatedItems: buildRelatedItems(allItems),
+        };
+      });
       return true;
     }).catch(() => {
-      if (generation === todoReferenceGeneration.current
-        && selectionStateRef.current.leafTabId === "dashboard") {
-        setWorkspaceItems((current) => current.status === "loading"
-          ? { ...current, status: "error" }
-          : current);
-      }
       return false;
     }).finally(() => {
       if (pendingTodoReference.current === request) pendingTodoReference.current = null;
@@ -1008,8 +1017,7 @@ export function useWorkbenchController(): WorkbenchController {
   };
 
   useDataChanges("todo", async () => {
-    const reloadReferences = todoReferenceLoaded.current
-      || selectionStateRef.current.leafTabId === "dashboard";
+    const reloadReferences = todoReferenceLoaded.current;
     await reloadInitializedTodoTables();
     if (reloadReferences) await ensureTodoReferenceData();
   });
@@ -1236,38 +1244,23 @@ export function useWorkbenchController(): WorkbenchController {
   }, [selection.leafTabId]);
 
   useEffect(() => {
-    if (selection.leafTabId === "dashboard") {
-      const generation = todoReferenceGeneration.current;
-      setWorkspaceItems({ ...emptyWorkspaceItems, status: "loading" });
+    let active = true;
+    void loadFavoritePages().then((loaded) => {
+      if (!active || loaded === null) return;
+      if (favoritesWriteGenerationRef.current === 0) {
+        favoritePagesRef.current = loaded;
+        setFavoritePages(loaded);
+        if (!userNavigatedRef.current && loaded.length > 0) {
+          setSelection(resolveSelection(loaded[0]));
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-      void fetchAllWorkspaceItems()
-        .then((allItems) => {
-          if (generation !== todoReferenceGeneration.current) return;
-          rememberTodoItems(allItems);
-          todoReferenceLoaded.current = true;
-          const leaf = selectionStateRef.current.leafTabId;
-          setWorkspaceItems({
-              status: "loaded",
-              items: allItems.filter((item) => {
-                const type = workspaceItemTypes[leaf];
-                const plannerTypes = plannerItemTypes[leaf];
-                return type ? item.type === type : Boolean(plannerTypes?.includes(item.type as WorkspaceItemType));
-              }),
-              allItems,
-              tagOptions: collectTagOptions(allItems),
-              relatedItems: buildRelatedItems(allItems),
-            });
-        })
-        .catch(() => {
-          if (generation === todoReferenceGeneration.current
-            && selectionStateRef.current.leafTabId === "dashboard") {
-            setWorkspaceItems({ ...emptyWorkspaceItems, status: "error" });
-          }
-        });
-      return;
-    }
-
-    const pendingDetail = pendingDashboardDetail.current;
+  useEffect(() => {
     setWorkspaceItems((current) => ({
       ...current,
       status: "loaded",
@@ -1279,15 +1272,37 @@ export function useWorkbenchController(): WorkbenchController {
       relatedItems: buildRelatedItems(current.allItems),
       tagOptions: collectTagOptions(current.allItems),
     }));
-    if (pendingDetail?.targetLeafTabId === selection.leafTabId) {
-      pendingDashboardDetail.current = null;
-      setDetailPage(
-        workspaceItems.allItems.find((item) => item.id === pendingDetail.itemId) ?? null,
-      );
+  }, [selection.leafTabId]);
+
+  const updateFavoritePages = (
+    updater: (current: readonly FavoritePageId[]) => FavoritePageId[],
+  ): void => {
+    const previous = favoritePagesRef.current;
+    const next = updater(previous);
+    if (
+      next.length === previous.length &&
+      next.every((page, index) => page === previous[index])
+    ) {
+      return;
     }
-  }, [dashboardReload, selection.leafTabId]);
+    const generation = ++favoritesWriteGenerationRef.current;
+    favoritePagesRef.current = next;
+    setFavoritePages(next);
+    setFavoritesError(null);
+    favoritesWriteTailRef.current = favoritesWriteTailRef.current
+      .catch(() => undefined)
+      .then(() => saveFavoritePages(next))
+      .catch(() => {
+        if (favoritesWriteGenerationRef.current === generation) {
+          favoritePagesRef.current = previous;
+          setFavoritePages(previous);
+          setFavoritesError("Could not save favorites.");
+        }
+      });
+  };
 
   const requestSelection = (nextSelection: WorkbenchSelection): void => {
+    userNavigatedRef.current = true;
     const currentSelection = selectionStateRef.current;
     const leafChanged = nextSelection.leafTabId !== currentSelection.leafTabId;
     const departingTableIds = tableIdsForPlannerLeaf(currentSelection.leafTabId);
@@ -1328,72 +1343,7 @@ export function useWorkbenchController(): WorkbenchController {
       });
     }
 
-    if (
-      pendingDashboardDetail.current &&
-      pendingDashboardDetail.current.targetLeafTabId !== nextSelection.leafTabId
-    ) {
-      pendingDashboardDetail.current = null;
-    }
     setSelection(nextSelection);
-  };
-
-  const navigateDashboard = (destination: DashboardDestination): void => {
-    pendingTaskCreation.current = false;
-    switch (destination.kind) {
-      case "areas":
-        pendingDashboardDetail.current = null;
-        setSelection((current) => resolveSelection("areas", current));
-        return;
-      case "area-detail":
-        pendingDashboardDetail.current = {
-          itemId: destination.itemId,
-          targetLeafTabId: "areas",
-          requestId: null,
-        };
-        setSelection((current) => resolveSelection("areas", current));
-        return;
-      case "projects":
-        pendingDashboardDetail.current = null;
-        setSelection((current) => resolveSelection("projects", current));
-        return;
-      case "tasks":
-      case "events":
-      case "routines":
-        pendingDashboardDetail.current = null;
-        setSelection((current) => resolveSelection(destination.kind, current));
-        return;
-      case "project-detail":
-        pendingDashboardDetail.current = {
-          itemId: destination.itemId,
-          targetLeafTabId: "projects",
-          requestId: null,
-        };
-        setSelection((current) => resolveSelection("projects", current));
-        return;
-      case "daily":
-      case "daily-overdue":
-        pendingDashboardDetail.current = null;
-        setPlanner((current) =>
-          setPlannerDateForPanel(current, "daily", destination.date),
-        );
-        requestSelection(
-          resolveSelection("daily", selectionStateRef.current),
-        );
-        return;
-      case "weekly":
-        pendingDashboardDetail.current = null;
-        setPlanner((current) =>
-          setPlannerDateForPanel(current, "weekly", destination.weekStart),
-        );
-        requestSelection(
-          resolveSelection("weekly", selectionStateRef.current),
-        );
-        return;
-      default: {
-        const exhaustiveDestination: never = destination;
-        return exhaustiveDestination;
-      }
-    }
   };
 
   const persistTableTabs = (
@@ -1623,6 +1573,14 @@ export function useWorkbenchController(): WorkbenchController {
     ensureTodoReferenceData,
     resolveTodoItem: (itemId) => todoItemSnapshots.current.get(itemId) ?? null,
     todoTableLookups: (scope) => todoLookups[scope] ?? null,
+    favoritePages,
+    favoritesError,
+    isFavoritePage: (pageId: LeafTabId) =>
+      isFavoritePageId(pageId) && favoritePages.includes(pageId),
+    toggleFavoritePage: (pageId: FavoritePageId) =>
+      updateFavoritePages((current) => toggleFavoritePageList(current, pageId)),
+    moveFavoritePage: (pageId: FavoritePageId, direction: -1 | 1) =>
+      updateFavoritePages((current) => moveFavoritePageInList(current, pageId, direction)),
     selectTab: (tabId: WorkbenchTabId, mainTabId?: WorkbenchSelection["mainTabId"]) => {
       pendingTaskCreation.current = false;
       const currentSelection = selectionStateRef.current;
@@ -1632,19 +1590,17 @@ export function useWorkbenchController(): WorkbenchController {
           : resolveSelection(tabId, mainTabId ? { ...currentSelection, mainTabId } : currentSelection);
       requestSelection(nextSelection);
     },
-    navigateDashboard,
-    reloadDashboard: () => setDashboardReload((value) => value + 1),
     refreshTodoData: async () => {
-      const reloadReferences = todoReferenceLoaded.current
-        || selectionStateRef.current.leafTabId === "dashboard";
+      const reloadReferences = todoReferenceLoaded.current;
       await reloadInitializedTodoTables();
       if (reloadReferences) await ensureTodoReferenceData();
-      setDashboardReload((value) => value + 1);
     },
-    toggleWorkspaceExpansion: () =>
+    toggleWorkspaceExpansion: () => {
+      userNavigatedRef.current = true;
       setSelection((currentSelection) =>
         toggleWorkspaceExpansion(currentSelection),
-      ),
+      );
+    },
     movePlannerPeriod: (direction) =>
       setPlanner((current) => {
         const date = movePlannerDate(
@@ -1670,7 +1626,10 @@ export function useWorkbenchController(): WorkbenchController {
           : [...current, itemId],
       ),
     setVisibleWorkspaceItemIds: (itemIds) => {
-      const availableIds = new Set(workspaceItems.items.map((item) => item.id));
+      const availableIds = new Set([
+        ...workspaceItems.items.map((item) => item.id),
+        ...todoItemSnapshots.current.keys(),
+      ]);
       visibleWorkspaceItemIds.current = [
         ...new Set(itemIds.filter((id) => availableIds.has(id))),
       ];

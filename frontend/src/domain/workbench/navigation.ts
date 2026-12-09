@@ -1,4 +1,4 @@
-export type MainTabId = "dashboard" | "todo" | "ledger" | "health";
+export type MainTabId = "todo" | "ledger" | "health";
 export type TodoChildTabId = "workspace" | "planner";
 export type WorkspaceChildTabId =
   | "areas"
@@ -17,12 +17,14 @@ export type HealthTabId =
   | "bowel"
   | "medication"
   | "health-metrics";
-export type LeafTabId =
-  | MainTabId
+export type FavoritePageId =
   | WorkspaceChildTabId
   | PlannerTabId
   | LedgerTabId
   | HealthTabId;
+export type LeafTabId =
+  | MainTabId
+  | FavoritePageId;
 export type WorkbenchTabId =
   | MainTabId
   | TodoChildTabId
@@ -47,7 +49,6 @@ export type NavigationTab<TId extends WorkbenchTabId = WorkbenchTabId> = {
 
 export const workbenchNavigation = {
   mainTabs: [
-    { id: "dashboard", label: "Dashboard" },
     { id: "todo", label: "ToDo" },
     { id: "ledger", label: "Ledger" },
     { id: "health", label: "Health Journal" },
@@ -109,6 +110,30 @@ const healthLeafTabIds = new Set<WorkbenchTabId>([
   "health-metrics",
 ]);
 
+export const favoritePageIds: readonly FavoritePageId[] = [
+  ...workbenchNavigation.workspaceTabs.map((tab) => tab.id),
+  ...workbenchNavigation.plannerTabs.map((tab) => tab.id),
+  ...workbenchNavigation.ledgerTabs.map((tab) => tab.id),
+  ...workbenchNavigation.healthTabs.map((tab) => tab.id),
+];
+
+const favoritePageIdSet = new Set<string>(favoritePageIds);
+
+const favoritePageLabels: Record<FavoritePageId, string> = Object.fromEntries([
+  ...workbenchNavigation.workspaceTabs,
+  ...workbenchNavigation.plannerTabs,
+  ...workbenchNavigation.ledgerTabs,
+  ...workbenchNavigation.healthTabs,
+].map((tab) => [tab.id, tab.label])) as Record<FavoritePageId, string>;
+
+export function isFavoritePageId(value: unknown): value is FavoritePageId {
+  return typeof value === "string" && favoritePageIdSet.has(value);
+}
+
+export function favoritePageLabel(pageId: FavoritePageId): string {
+  return favoritePageLabels[pageId];
+}
+
 function createSelection(
   mainTabId: MainTabId,
   leafTabId: LeafTabId,
@@ -126,7 +151,7 @@ function createSelection(
 }
 
 export function resolveInitialSelection(): WorkbenchSelection {
-  return createSelection("dashboard", "dashboard");
+  return resolveSelection("daily");
 }
 
 export function toggleWorkspaceExpansion(
@@ -190,7 +215,7 @@ export function resolveSelection(
   tabId: WorkbenchTabId,
   currentSelection?: WorkbenchSelection,
 ): WorkbenchSelection {
-  if (tabId === "dashboard" || tabId === "todo") {
+  if (tabId === "todo") {
     return createSelection(tabId, tabId);
   }
 

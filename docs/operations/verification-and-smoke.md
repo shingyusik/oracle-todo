@@ -171,12 +171,10 @@ From another shell:
 ```bash
 curl http://127.0.0.1:39002/healthz
 curl -H 'Authorization: Bearer smoke-token-0123456789' \
-  http://127.0.0.1:39002/api/v1/dashboard
+  http://127.0.0.1:39002/api/v1/preferences/planner.v1
 ```
 
-Verify an unauthenticated Dashboard request returns `401`, an authenticated request returns
-all three projection keys, and a deliberately unavailable copied domain becomes only that
-domain's `status:"error"`.
+Verify an unauthenticated API request returns `401` and an authenticated request returns `200`.
 
 ## UI smoke
 
@@ -186,7 +184,7 @@ domain's `status:"error"`.
 ```
 
 Open `http://127.0.0.1:39003/__raven/session`. Confirm the redirect sets the strict
-HTTP-only cookie, Dashboard loads, and ToDo, Ledger, and Health Journal mutations round-trip.
+HTTP-only cookie, the workbench loads, and ToDo, Ledger, and Health Journal mutations round-trip.
 Unknown `/api/*` routes must return authenticated API `404`, never the SPA document.
 
 For the Cloudflare Access path, keep the server loopback-bound and use the deployment's exact
@@ -203,7 +201,7 @@ RAVEN_UI_PUBLIC_ORIGIN=https://raven.b-sir.xyz \
 Verify the deployed hostname from outside the origin boundary. An unauthenticated request must
 receive the Cloudflare Access challenge or login redirect. After Access authentication, opening
 the root document must succeed without visiting `/__raven/session`, issue a `Secure`, HTTP-only
-`SameSite=Strict` Raven cookie, and allow an `/api/v1/dashboard` read with that cookie. A missing
+`SameSite=Strict` Raven cookie, and allow an `/api/v1/preferences/planner.v1` read with that cookie. A missing
 or stale Raven cookie still returns `401` after the request reaches Raven.
 
 Cloudflare Access rejection happens before the origin request. Do not treat its challenge or

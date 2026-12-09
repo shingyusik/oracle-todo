@@ -9,7 +9,6 @@ export default defineConfig({
       forks: { execArgv: ["--no-experimental-webstorage"] },
       threads: { execArgv: ["--no-experimental-webstorage"] },
     },
-    setupFiles: ["./tests/chart-environment.ts"],
   },
   resolve: {
     alias: {

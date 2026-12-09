@@ -9,8 +9,8 @@ use crate::application::ports::{
     AccountBalanceRecord, AuditActivity, AuditEvent, CandidateMatch, DatabaseHealth,
     DiagnosticBatch, DiagnosticRow, DiagnosticTable, DiagnosticValue, EntryQuery, EntryViewRecord,
     ForeignKeyViolation, LedgerExportSnapshot, LedgerMutationRepository, LedgerReadRepository,
-    LedgerRepository, LedgerTransaction, MonthlySummaryRecord, Page, StoredAuditEvent,
-    StoredRecord, StoredTransferOperation, TransferOperationRecord,
+    LedgerRepository, LedgerTransaction, Page, StoredAuditEvent, StoredRecord,
+    StoredTransferOperation, TransferOperationRecord,
 };
 use crate::domain::{
     Account, AccountCategory, Currency, LedgerEntry, TransactionCategory, TransactionCategoryKind,
@@ -329,14 +329,6 @@ impl LedgerReadRepository for SqliteLedgerRepository {
             page_params(page),
             row_to_account_balance_record,
         )
-    }
-
-    fn summarize_entries(
-        &self,
-        start: time::Date,
-        end: time::Date,
-    ) -> LedgerResult<Vec<MonthlySummaryRecord>> {
-        summarize_entries(&self.connection, start, end)
     }
 
     fn begin_export_snapshot(&self) -> LedgerResult<Box<dyn LedgerExportSnapshot + '_>> {
@@ -1540,66 +1532,6 @@ fn diagnostic_columns(table: DiagnosticTable) -> &'static [&'static str] {
             &["operation_key", "payload_json", "result_json", "created_at"]
         }
     }
-}
-
-fn summarize_entries(
-    connection: &Connection,
-    start: time::Date,
-    end: time::Date,
-) -> LedgerResult<Vec<MonthlySummaryRecord>> {
-    let mut statement = connection
-        .prepare(
-            "SELECT
-                e.currency_id,
-                COALESCE(c.code, e.currency_id) AS currency_code,
-                c.decimal_places AS currency_decimal_places,
-                COALESCE(SUM(CASE WHEN e.entry_type = 'income'
-                    THEN e.amount_minor ELSE 0 END), 0) AS income_minor,
-                COALESCE(SUM(CASE WHEN e.entry_type = 'expense'
-                    THEN e.amount_minor ELSE 0 END), 0) AS expense_minor,
-                COALESCE(SUM(CASE e.entry_type
-                    WHEN 'expense' THEN -e.amount_minor
-                    WHEN 'income' THEN e.amount_minor
-                    WHEN 'transfer_out' THEN -e.amount_minor
-                    WHEN 'transfer_in' THEN e.amount_minor
-                    WHEN 'adjustment_out' THEN -e.amount_minor
-                    WHEN 'adjustment_in' THEN e.amount_minor
-                    ELSE 0
-                END), 0) AS net_change_minor,
-                COUNT(*) AS entry_count
-             FROM ledger_entries AS e
-             LEFT JOIN currencies AS c ON c.id = e.currency_id
-             WHERE e.deleted_at IS NULL AND e.date >= ?1 AND e.date <= ?2
-             GROUP BY e.currency_id, currency_code, currency_decimal_places
-             ORDER BY currency_code, e.currency_id",
-        )
-        .map_err(storage_error)?;
-    let mut rows = statement
-        .query(params![start.to_string(), end.to_string()])
-        .map_err(storage_error)?;
-    let mut records = Vec::new();
-    while let Some(row) = rows.next().map_err(storage_error)? {
-        let decimal_places = row.get::<_, i64>(2).map_err(storage_error)?;
-        let decimal_places = u8::try_from(decimal_places)
-            .ok()
-            .filter(|value| *value <= 18)
-            .ok_or_else(|| {
-                LedgerError::Storage("invalid ledger report currency precision".to_string())
-            })?;
-        let count = row.get::<_, i64>(6).map_err(storage_error)?;
-        records.push(MonthlySummaryRecord {
-            currency_id: row.get(0).map_err(storage_error)?,
-            currency_code: row.get(1).map_err(storage_error)?,
-            decimal_places,
-            income_minor: row.get(3).map_err(storage_error)?,
-            expense_minor: row.get(4).map_err(storage_error)?,
-            net_change_minor: row.get(5).map_err(storage_error)?,
-            entry_count: u64::try_from(count).map_err(|_| {
-                LedgerError::Storage("ledger report entry count is negative".to_string())
-            })?,
-        });
-    }
-    Ok(records)
 }
 
 fn row_to_entry_view_record(row: &rusqlite::Row<'_>) -> LedgerResult<EntryViewRecord> {

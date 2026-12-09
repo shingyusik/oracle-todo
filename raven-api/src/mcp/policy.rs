@@ -26,7 +26,6 @@ pub(super) const SCOPES: &[&str] = &[
 
 pub(super) fn required(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
-        "raven_dashboard" => &[TODO_READ, LEDGER_READ, HEALTH_READ],
         "todo_search"
         | "todo_choices"
         | "todo_options"

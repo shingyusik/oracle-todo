@@ -1214,11 +1214,17 @@ describe("WorkbenchPageClient", () => {
     const user = userEvent.setup();
     render(<WorkbenchPageClient />);
 
-    expect(
-      screen.getByRole("button", { name: "Dashboard" }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dashboard" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Favorites" })).toBeNull();
     expect(screen.getByRole("button", { name: "ToDo" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Workspace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Workspace" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.getByRole("button", { name: "Planner" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
     expect(screen.queryByRole("button", { name: "Areas" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "ToDo" }));
@@ -1247,22 +1253,24 @@ describe("WorkbenchPageClient", () => {
     expect(screen.queryByRole("button", { name: "Yearly" })).toBeNull();
   });
 
-  it("renders dashboard and todo in one labeled Raven navigation tree", () => {
+  it("renders favorites section and domains in one labeled Raven navigation tree without Dashboard", () => {
     render(<WorkbenchPageClient />);
 
     const navigation = screen.getByRole("navigation", { name: "Raven navigation" });
-    const dashboard = within(navigation).getByRole("button", { name: "Dashboard" });
+    expect(within(navigation).queryByRole("button", { name: "Dashboard" })).toBeNull();
+    expect(within(navigation).queryByRole("button", { name: "Favorites" })).toBeNull();
+    const favorites = within(navigation).getByRole("region", { name: "Favorites" });
     const todo = within(navigation).getByRole("button", { name: "ToDo" });
     const ledger = within(navigation).getByRole("button", { name: "Ledger" });
     const health = within(navigation).getByRole("button", {
       name: "Health Journal",
     });
 
-    expect(dashboard).toHaveTextContent("Dashboard");
+    expect(favorites).toHaveTextContent("Favorites");
     expect(todo).toHaveTextContent("ToDo");
     expect(ledger).toHaveTextContent("Ledger");
     expect(health).toHaveTextContent("Health Journal");
-    expect(dashboard.compareDocumentPosition(todo) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(favorites.compareDocumentPosition(todo) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();
     expect(todo.compareDocumentPosition(ledger) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();
@@ -1459,19 +1467,24 @@ describe("WorkbenchPageClient", () => {
     render(<WorkbenchPageClient />);
     await user.click(screen.getByRole("button", { name: "Open Raven navigation" }));
     const drawer = screen.getByRole("dialog", { name: "Raven navigation drawer" });
-    const dashboard = within(drawer).getByRole("button", { name: "Dashboard" });
     const parentButton = within(drawer).getByRole("button", { name: parent });
+    if (parent === "ToDo") {
+      // ToDo starts expanded on initial Daily landing; collapse first to test expanding
+      expect(parentButton).toHaveAttribute("aria-expanded", "true");
+      await user.click(parentButton);
+      expect(parentButton).toHaveAttribute("aria-expanded", "false");
+    }
     await user.click(parentButton);
     expect(screen.getByRole("dialog", { name: "Raven navigation drawer" })).toBe(drawer);
     expect(parentButton).toHaveAttribute("aria-expanded", "true");
-    expect(dashboard).toHaveAttribute("aria-current", "page");
     await user.click(parentButton);
     expect(parentButton).toHaveAttribute("aria-expanded", "false");
-    expect(dashboard).toHaveAttribute("aria-current", "page");
     await user.click(parentButton);
     if (group) {
-      await user.click(within(drawer).getByRole("button", { name: group }));
-      expect(dashboard).toHaveAttribute("aria-current", "page");
+      const groupButton = within(drawer).getByRole("button", { name: group });
+      if (groupButton.getAttribute("aria-expanded") !== "true") {
+        await user.click(groupButton);
+      }
     }
     const leafButton = within(drawer).getByRole("button", { name: leaf });
     expect(leafButton).not.toHaveAttribute("aria-current");
@@ -1559,14 +1572,15 @@ describe("WorkbenchPageClient", () => {
     const user = userEvent.setup();
     render(<WorkbenchPageClient />);
 
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Dashboard" })).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "ToDo" })).toHaveFocus();
+    // Collapse ToDo so only top-level navigation buttons are in the tab order
+    await user.click(screen.getByRole("button", { name: "Ledger" }));
+    const todo = screen.getByRole("button", { name: "ToDo" });
+    todo.focus();
+    expect(todo).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("button", { name: "Ledger" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Health Journal" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Transactions" })).toHaveFocus();
   });
 
   it("shows only workspace and planner children when todo is selected", async () => {

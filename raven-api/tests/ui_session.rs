@@ -217,7 +217,7 @@ async fn public_html_replaces_a_stale_session_used_by_the_api() {
     let authorized = app
         .clone()
         .oneshot(
-            Request::get("/api/v1/dashboard")
+            Request::get("/api/v1/preferences/planner.v1")
                 .header(header::HOST, PUBLIC_AUTHORITY)
                 .header("cf-access-jwt-assertion", ACCESS_ASSERTION)
                 .header(header::COOKIE, cookie)
@@ -230,7 +230,7 @@ async fn public_html_replaces_a_stale_session_used_by_the_api() {
 
     let stale = app
         .oneshot(
-            Request::get("/api/v1/dashboard")
+            Request::get("/api/v1/preferences/planner.v1")
                 .header(header::HOST, PUBLIC_AUTHORITY)
                 .header("cf-access-jwt-assertion", ACCESS_ASSERTION)
                 .header(header::COOKIE, "raven_session=stale")
@@ -465,7 +465,7 @@ async fn bootstrap_sets_strict_http_only_session_cookie_used_by_api() {
     let authorized = app
         .clone()
         .oneshot(
-            Request::get("/api/v1/dashboard")
+            Request::get("/api/v1/preferences/planner.v1")
                 .header(header::HOST, AUTHORITY)
                 .header(header::COOKIE, cookie)
                 .body(Body::empty())
@@ -476,21 +476,21 @@ async fn bootstrap_sets_strict_http_only_session_cookie_used_by_api() {
     assert_eq!(authorized.status(), StatusCode::OK);
 
     for request in [
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::HOST, AUTHORITY)
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::HOST, AUTHORITY)
             .header("x-raven-session", cookie)
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::HOST, AUTHORITY)
             .header(header::COOKIE, "raven_session=wrong")
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::HOST, AUTHORITY)
             .header(header::COOKIE, format!("{cookie}; raven_session=duplicate"))
             .body(Body::empty())
@@ -590,7 +590,7 @@ async fn rejects_missing_duplicate_host_and_rebinding_authorities_on_every_surfa
             .header(header::HOST, "localhost:3002")
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::HOST, "127.0.0.1:3003")
             .body(Body::empty())
             .unwrap(),
