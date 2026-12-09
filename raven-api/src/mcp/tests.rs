@@ -29,12 +29,7 @@ async fn archive_search_has_no_table_scope_and_post_queries_are_read_only() {
     let adapter = McpAdapter::new(cfg).unwrap();
     let archived = adapter.call("todo_archive_search", json!({})).await;
     assert_eq!(archived.is_error, Some(false), "{archived:?}");
-    for name in [
-        "todo_search",
-        "ledger_search",
-        "health_search",
-        "ledger_analysis",
-    ] {
+    for name in ["todo_search", "ledger_search", "health_search"] {
         let tool = adapter
             .catalog
             .iter()
@@ -44,6 +39,19 @@ async fn archive_search_has_no_table_scope_and_post_queries_are_read_only() {
             serde_json::to_value(&tool.tool.annotations).unwrap()["readOnlyHint"],
             true,
             "{name}"
+        );
+    }
+    for removed in [
+        "ledger_report_summary",
+        "ledger_report_categories",
+        "ledger_report_trend",
+        "ledger_report_compare",
+        "ledger_analysis",
+        "health_reports",
+    ] {
+        assert!(
+            !adapter.catalog.iter().any(|s| s.tool.name == removed),
+            "{removed} should not be in MCP catalog"
         );
     }
 }
@@ -84,17 +92,7 @@ fn todo_relation_fields_can_be_cleared_without_clearing_required_goal_anchor() {
 }
 
 #[test]
-fn discovery_restricts_analysis_scope_and_scope_context() {
-    let tools = catalog::build();
-    let analysis = tools
-        .iter()
-        .find(|s| s.tool.name == "ledger_analysis")
-        .unwrap();
-    assert!(
-        !analysis
-            .validator
-            .is_valid(&json!({"scope":"ledger.accounts"}))
-    );
+fn discovery_restricts_scope_context() {
     let planner = schema::table_for_scope("planner.weekly-week-goals");
     assert!(!jsonschema::is_valid(
         &planner,

@@ -69,7 +69,7 @@ describe("design system boundaries", () => {
     expect(workbenchCopy.brandName).toBe("Raven");
     expect(workbenchCopy.panels).not.toHaveProperty("timeline");
     expect(workbenchCopy.panels).not.toHaveProperty("trends");
-    expect(workbenchCopy.panels.reports.title).toBe("Reports");
+    expect(workbenchCopy.panels).not.toHaveProperty("reports");
     expect(workbenchLayout.mainSidebarWidthPx).toBe(64);
   });
 
@@ -101,9 +101,6 @@ describe("design system boundaries", () => {
     for (const background of [c.aloeStrong, c.shade60, c.dangerText]) {
       expect(contrast(c.onAccent, background)).toBeGreaterThanOrEqual(4.5);
     }
-    for (const background of [c.heatmapLess, c.heatmapMore]) {
-      expect(contrast(c.ink, background)).toBeGreaterThanOrEqual(4.5);
-    }
     expect(contrast(c.borderControl, c.surfaceRaised)).toBeGreaterThanOrEqual(3);
   });
 
@@ -119,42 +116,6 @@ describe("design system boundaries", () => {
     }
 
     expect(violations).toEqual([]);
-  });
-
-  it("uses Recharts and shared colors for Ledger reports", async () => {
-    const component = await readSource(
-      "src/features/ledger/ui/LedgerReportCharts.tsx",
-    );
-    const dashboard = await readSource(
-      "src/features/dashboard/ui/DashboardLedgerHighlights.tsx",
-    );
-    const externalImports = Array.from(
-      component.matchAll(/from "([^"]+)"/g),
-      ([, dependency]) => dependency,
-    ).filter((dependency) => dependency !== "react" && dependency !== "recharts" && !dependency.startsWith("@/"));
-
-    expect(externalImports).toEqual([]);
-    expect(Array.from(
-      dashboard.matchAll(/from "([^"]+)"/g),
-      ([, dependency]) => dependency,
-    ).filter((dependency) => dependency !== "react" && !dependency.startsWith("@/")))
-      .toEqual([]);
-    expect(dashboard).toContain("ExpenseCategoryDonut");
-    expect(dashboard).toContain("IncomeExpenseTrendChart");
-    expect(component).toContain('type="date"');
-    expect(component).toContain("<ChartDonut");
-    expect(component).toContain("<ComposedChart");
-    expect(component).toContain('dataKey="averageExpensePaceMinor"');
-    expect(component).toContain('stroke="var(--color-chart-warning)"');
-    expect(component).not.toContain("conic-gradient(");
-  });
-
-  it("keeps Cash Flow metric text clear of its grid separators", async () => {
-    const css = await readSource("src/styles/globals.css");
-
-    expect(css).toMatch(
-      /\.dashboard-ledger-cash-flow-metric\s*\{[^}]*padding:\s*10px 12px;/s,
-    );
   });
 
   it("keeps the one-column tree sidebar at the typed total width", async () => {
@@ -401,20 +362,16 @@ describe("design system boundaries", () => {
     const medium = cssBlockAt(source, mediumStart);
     const mobile = cssBlockAt(source, mobileStart);
 
-    expect(source).toMatch(/\.dashboard-ledger-grid\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
     expect(wide).toMatch(/\.dashboard-panel,\n  \.dashboard-loading\s*\{[^}]*grid-template-columns:\s*minmax\(0, 22fr\) minmax\(0, 43fr\) minmax\(0, 35fr\);/);
     expect(wide).toMatch(/\.dashboard-widget-today-outcomes,\n  \.dashboard-skeleton-today-outcomes\s*\{[^}]*grid-column:\s*1;/);
     expect(wide).toMatch(/\.dashboard-widget-completion-history,\n  \.dashboard-skeleton-completion-history\s*\{[^}]*grid-column:\s*2;/);
     expect(wide).toMatch(/\.dashboard-widget-status,\n  \.dashboard-skeleton-status\s*\{[^}]*grid-column:\s*3;/);
-    expect(wide).toMatch(/\.dashboard-ledger-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\) minmax\(0, 2fr\);/);
     expect(medium).toMatch(/\.dashboard-panel,\n  \.dashboard-loading\s*\{[^}]*grid-template-columns:\s*repeat\(12, minmax\(0, 1fr\)\);/);
     expect(medium).toMatch(/\.dashboard-widget-today-outcomes,\n  \.dashboard-skeleton-today-outcomes\s*\{[^}]*grid-column:\s*span 4;/);
     expect(medium).toMatch(/\.dashboard-widget-completion-history,\n  \.dashboard-skeleton-completion-history\s*\{[^}]*grid-column:\s*span 8;/);
     expect(medium).toMatch(/\.dashboard-widget-status,\n  \.dashboard-skeleton-status\s*\{[^}]*grid-column:\s*1 \/ -1;/);
-    expect(medium).not.toContain(".dashboard-ledger-grid");
     expect(mobile).toMatch(/\.dashboard-panel,\n  \.dashboard-loading\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/);
     expect(mobile).toMatch(/\.dashboard-widget-today-outcomes,\n  \.dashboard-widget-completion-history,\n  \.dashboard-widget-status,\n  \.dashboard-skeleton-today-outcomes,\n  \.dashboard-skeleton-completion-history,\n  \.dashboard-skeleton-status\s*\{[^}]*grid-column:\s*1;/);
-    expect(mobile).not.toContain(".dashboard-ledger-grid");
     expect(source).toMatch(/\.dashboard-panel-header\s*\{[^}]*grid-column:\s*1 \/ -1;/s);
   });
 

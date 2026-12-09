@@ -59,11 +59,6 @@ pub(super) fn required(name: &str) -> Option<&'static [&'static str]> {
         | "ledger_account_list"
         | "ledger_category_list"
         | "ledger_balances"
-        | "ledger_report_summary"
-        | "ledger_report_categories"
-        | "ledger_report_trend"
-        | "ledger_report_compare"
-        | "ledger_analysis"
         | "ledger_audit"
         | "ledger_doctor" => &[LEDGER_READ],
         "ledger_currency_create"
@@ -84,9 +79,7 @@ pub(super) fn required(name: &str) -> Option<&'static [&'static str]> {
         "ledger_account_category_purge_preview" => &[LEDGER_READ, LEDGER_PURGE],
         "ledger_account_category_purge" => &[LEDGER_WRITE, LEDGER_PURGE],
         "health_search" | "health_choices" | "health_diet_get" | "health_event_get"
-        | "health_event_list" | "health_records" | "health_reports" | "health_audit" => {
-            &[HEALTH_READ]
-        }
+        | "health_event_list" | "health_records" | "health_audit" => &[HEALTH_READ],
         "health_diet_create"
         | "health_diet_update"
         | "health_bowel_create"

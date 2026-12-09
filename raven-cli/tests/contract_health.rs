@@ -292,7 +292,7 @@ async fn bowel_and_medication_events_agree() {
 }
 
 #[tokio::test]
-async fn daily_metrics_and_reports_agree() {
+async fn daily_metrics_agree() {
     let (cli, mcp) = (Home::new().await, Home::new().await);
     let a = cli.cli(&[
         "health", "metric", "daily-upsert", "--json",
@@ -381,23 +381,6 @@ async fn daily_metrics_and_reports_agree() {
             assert_eq!(last, json!({"items":[],"next_offset":null}));
         }
     }
-    let a = mcp.cli(&[
-        "health",
-        "reports",
-        "--from",
-        "2026-10-01",
-        "--to",
-        "2026-10-31",
-        "--format",
-        "json",
-    ]);
-    let b = mcp
-        .mcp(
-            "health_reports",
-            json!({"from":"2026-10-01","to":"2026-10-31"}),
-        )
-        .await;
-    assert_eq!(a, b);
 }
 
 #[tokio::test]

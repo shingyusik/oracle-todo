@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 import type { LedgerTabId } from "@/domain/workbench/navigation";
-import { ledgerApi, type ReportSelection } from "@/features/ledger/api/ledger-api";
+import { ledgerApi } from "@/features/ledger/api/ledger-api";
 import { RavenApiError } from "@/lib/raven-api";
 import type { LedgerController } from "@/features/ledger/hooks/useLedgerController";
 import type { LedgerTableOccurrence } from "@/features/ledger/model/ledger-model";
@@ -13,14 +13,11 @@ import {
   type TransactionRow,
   type TransactionRowGroup,
 } from "@/features/ledger/model/transaction-table";
-import type { ReportDrilldownTarget } from "@/features/ledger/model/ledger-reports";
 import { AccountsPanel } from "@/features/ledger/ui/AccountsPanel";
 import { CategoriesPanel } from "@/features/ledger/ui/CategoriesPanel";
-import { LedgerReports } from "@/features/ledger/ui/LedgerReports";
 import { TransactionCreateDialog } from "@/features/ledger/ui/TransactionCreateDialog";
 import { TransactionsTable } from "@/features/ledger/ui/TransactionsTable";
 import { LedgerTableViewHeader } from "@/features/ledger/ui/LedgerTableViewHeader";
-import { TransactionAnalysis } from "@/features/ledger/ui/TransactionAnalysis";
 import { useLifecycleAction } from "@/features/ledger/ui/ledger-ui";
 import { DestructiveConfirmationDialog } from "@/features/workbench/ui/DestructiveConfirmationDialog";
 import { TableViewTabConfirmationDialog } from "@/features/workbench/ui/TableViewTabConfirmationDialog";
@@ -28,17 +25,11 @@ import { TableViewTabConfirmationDialog } from "@/features/workbench/ui/TableVie
 type LedgerPanelProps = {
   controller: LedgerController;
   leafTabId?: LedgerTabId;
-  onReportDrilldown?: (target: ReportDrilldownTarget) => void;
-  initialReportSelection?: ReportSelection;
-  initialReportCurrencyId?: string;
 };
 
 export function LedgerPanel({
   controller,
   leafTabId = "transactions",
-  onReportDrilldown,
-  initialReportSelection,
-  initialReportCurrencyId,
 }: LedgerPanelProps) {
   const [transactionRefreshRecovery, setTransactionRefreshRecovery] = useState(false);
   const [tombstonedIds, setTombstonedIds] = useState<Set<string>>(() => new Set());
@@ -91,24 +82,15 @@ export function LedgerPanel({
     ? <AccountsPanel controller={controller} />
     : leafTabId === "categories"
       ? <CategoriesPanel controller={controller} />
-      : leafTabId === "reports"
-        ? (
-            <LedgerReports
-              controller={controller}
-              onDrilldown={onReportDrilldown}
-              initialReportSelection={initialReportSelection}
-              initialReportCurrencyId={initialReportCurrencyId}
-            />
-          )
-        : (
-            <TransactionsPanel
-              controller={controller}
-              tombstonedIds={tombstonedIds}
-              setTombstonedIds={setTombstonedIds}
-              refreshRecovery={transactionRefreshRecovery}
-              onRefreshRecoveryChange={setTransactionRefreshRecovery}
-            />
-          );
+      : (
+          <TransactionsPanel
+            controller={controller}
+            tombstonedIds={tombstonedIds}
+            setTombstonedIds={setTombstonedIds}
+            refreshRecovery={transactionRefreshRecovery}
+            onRefreshRecoveryChange={setTransactionRefreshRecovery}
+          />
+        );
   return (
     <>
       {panel}
@@ -179,8 +161,6 @@ function TransactionsPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [archiveConfirmationOpen, setArchiveConfirmationOpen] = useState(false);
-  const [analysisOpen, setAnalysisOpen] = useState(false);
-  const analysisButtonRef = useRef<HTMLButtonElement>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const actions = useLifecycleAction();
   const addButtonRef = useRef<HTMLButtonElement>(null);
@@ -322,20 +302,12 @@ function TransactionsPanel({
         headingId="ledger-transactions-heading"
         onAdd={() => setDialogOpen(true)}
         addButtonRef={addButtonRef}
-        onAnalyze={() => setAnalysisOpen((open) => !open)}
-        analysisOpen={analysisOpen}
-        analysisButtonRef={analysisButtonRef}
         onArchiveSelected={() => {
           actions.clearError();
           setArchiveConfirmationOpen(true);
         }}
         archiveDisabled={selectedIds.length === 0 || actions.isPending("archive-selected")}
       />
-      {analysisOpen ? <TransactionAnalysis settings={controller.tableSettings("ledger.transactions")}
-        generation={page.generation} onClose={() => {
-          setAnalysisOpen(false);
-          analysisButtonRef.current?.focus();
-        }} /> : null}
       <TransactionsTable
         controller={controller}
         groups={groups}

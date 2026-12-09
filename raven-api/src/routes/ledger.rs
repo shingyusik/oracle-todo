@@ -8,7 +8,6 @@ use ledger_engine::application::commands::{
     UpdateAccount, UpdateAccountCategory, UpdateCurrency, UpdateEntry, UpdateTransactionCategory,
 };
 use ledger_engine::application::ports::{EntryQuery, MAX_PAGE_LIMIT, Page};
-use ledger_engine::application::reports::{ReportPeriod, ReportRange};
 use ledger_engine::application::service::LedgerService;
 use ledger_engine::application::table::{
     AccountTableFilterField, AccountTableGroup, AccountTableSortField, CategoryTableFilterField,
@@ -72,13 +71,8 @@ pub fn router() -> Router<RavenApiState> {
         .route("/account-balances", get(account_balances))
         .route("/table/query", post(query_table))
         .route("/table/groups", post(table_groups))
-        .route("/table/analysis", post(analyze_table))
         .route("/table/lookups", get(table_lookups))
         .route("/audit/:record_type/:record_id", get(audit))
-        .route("/reports/summary", get(report_summary))
-        .route("/reports/categories", get(report_categories))
-        .route("/reports/compare", get(report_compare))
-        .route("/reports/trend", get(report_trend))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
@@ -288,58 +282,6 @@ struct LookupOption {
     label: String,
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReportQuery {
-    from: String,
-    to: String,
-}
-
-impl ReportQuery {
-    fn range(self) -> Result<ReportRange, ApiError> {
-        range(&self.from, &self.to)
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CompareQuery {
-    period: Option<ComparePeriod>,
-    from: Option<String>,
-    to: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum ComparePeriod {
-    CurrentMonth,
-    PreviousMonth,
-    CurrentYear,
-    Custom,
-}
-
-impl CompareQuery {
-    fn ranges(self, as_of: Date) -> Result<(ReportRange, ReportRange), ApiError> {
-        let period = match (self.period, self.from, self.to) {
-            (Some(ComparePeriod::CurrentMonth), None, None) => ReportPeriod::CurrentMonth,
-            (Some(ComparePeriod::PreviousMonth), None, None) => ReportPeriod::PreviousMonth,
-            (Some(ComparePeriod::CurrentYear), None, None) => ReportPeriod::CurrentYear,
-            (Some(ComparePeriod::Custom), Some(from), Some(to)) => {
-                ReportPeriod::Custom(range(&from, &to)?)
-            }
-            _ => return Err(ApiError::validation(None)),
-        };
-        period.comparison_ranges(as_of).map_err(Into::into)
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct TrendQuery {
-    from: String,
-    to: String,
-}
-
 async fn table_groups(
     State(state): State<RavenApiState>,
     body: Result<Json<TableQueryBody>, JsonRejection>,
@@ -356,15 +298,6 @@ async fn query_table(
     let query = validated_table_query(json_value(body)?)?;
     let page = ledger(&state, false, move |service| service.query_table(&query)).await?;
     Ok(Json(json!(page)))
-}
-
-async fn analyze_table(
-    State(state): State<RavenApiState>,
-    body: Result<Json<TableQueryBody>, JsonRejection>,
-) -> Result<Json<Value>, ApiError> {
-    let query = validated_table_query(json_value(body)?)?;
-    let buckets = ledger(&state, false, move |service| service.analyze_table(&query)).await?;
-    Ok(Json(json!({"buckets": buckets})))
 }
 
 pub fn parse_ledger_table_query(json: &str) -> Result<LedgerTableQuery, ApiError> {
@@ -1070,55 +1003,6 @@ async fn audit(
     })))
 }
 
-async fn report_summary(
-    State(state): State<RavenApiState>,
-    query: Result<Query<ReportQuery>, QueryRejection>,
-) -> Result<Json<Value>, ApiError> {
-    let range = query_value(query)?.range()?;
-    Ok(Json(json!(
-        ledger(&state, false, move |service| service.summary(range)).await?
-    )))
-}
-
-async fn report_categories(
-    State(state): State<RavenApiState>,
-    query: Result<Query<ReportQuery>, QueryRejection>,
-) -> Result<Json<Value>, ApiError> {
-    let range = query_value(query)?.range()?;
-    Ok(Json(json!(
-        ledger(&state, false, move |service| service
-            .category_breakdown(range))
-        .await?
-    )))
-}
-
-async fn report_compare(
-    State(state): State<RavenApiState>,
-    query: Result<Query<CompareQuery>, QueryRejection>,
-) -> Result<Json<Value>, ApiError> {
-    let query = query_value(query)?;
-    let as_of = OffsetDateTime::now_utc()
-        .to_offset(state.local_offset())
-        .date();
-    let (current, previous) = query.ranges(as_of)?;
-    Ok(Json(json!(
-        ledger(&state, false, move |service| service
-            .compare(current, previous))
-        .await?
-    )))
-}
-
-async fn report_trend(
-    State(state): State<RavenApiState>,
-    query: Result<Query<TrendQuery>, QueryRejection>,
-) -> Result<Json<Value>, ApiError> {
-    let query = query_value(query)?;
-    let range = range(&query.from, &query.to)?;
-    Ok(Json(json!(
-        ledger(&state, false, move |service| service.trend(range, None)).await?
-    )))
-}
-
 async fn ledger<T, F>(state: &RavenApiState, mutation: bool, action: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
@@ -1185,12 +1069,6 @@ fn checked_page(offset: u32, limit: u16) -> Result<Page, ApiError> {
     Ok(Page { offset, limit })
 }
 
-fn range(from: &str, to: &str) -> Result<ReportRange, ApiError> {
-    let from = parse_optional_date(Some(from), "from")?.expect("present");
-    let to = parse_optional_date(Some(to), "to")?.expect("present");
-    ReportRange::new(from, to).map_err(Into::into)
-}
-
 const fn default_limit() -> u16 {
     100
 }
@@ -1201,43 +1079,6 @@ const fn default_table_limit() -> u16 {
 
 const fn default_filter_mode() -> FilterMode {
     FilterMode::And
-}
-
-#[cfg(test)]
-mod tests {
-    use time::macros::date;
-
-    use super::{ComparePeriod, CompareQuery, ReportRange};
-
-    #[test]
-    fn compare_presets_use_fixed_calendar_ranges() {
-        for (period, current, previous) in [
-            (
-                ComparePeriod::CurrentMonth,
-                ReportRange::new(date!(2026 - 01 - 01), date!(2026 - 01 - 31)).unwrap(),
-                ReportRange::new(date!(2025 - 12 - 01), date!(2025 - 12 - 31)).unwrap(),
-            ),
-            (
-                ComparePeriod::PreviousMonth,
-                ReportRange::new(date!(2025 - 12 - 01), date!(2025 - 12 - 31)).unwrap(),
-                ReportRange::new(date!(2025 - 11 - 01), date!(2025 - 11 - 30)).unwrap(),
-            ),
-            (
-                ComparePeriod::CurrentYear,
-                ReportRange::new(date!(2026 - 01 - 01), date!(2026 - 12 - 31)).unwrap(),
-                ReportRange::new(date!(2025 - 01 - 01), date!(2025 - 12 - 31)).unwrap(),
-            ),
-        ] {
-            let ranges = CompareQuery {
-                period: Some(period),
-                from: None,
-                to: None,
-            }
-            .ranges(date!(2026 - 01 - 15))
-            .unwrap();
-            assert_eq!(ranges, (current, previous));
-        }
-    }
 }
 
 #[derive(Debug, Default, Deserialize)]

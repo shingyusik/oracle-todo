@@ -19,10 +19,6 @@ import type { PlannerTableSettings } from "@/features/workbench/model/planner-mo
 import { healthCalendarDate } from "@/features/health/model/health-date";
 import { tableFilterValue } from "@/features/workbench/model/table-query";
 import {
-  mapHealthReport,
-  type HealthReport,
-} from "@/features/health/model/health-reports";
-import {
   apiPath,
   array,
   jsonRequest,
@@ -171,9 +167,6 @@ export const healthApi = {
     })), mapHealthEvent);
   },
   photoUrl(id: string): string { return `${ROOT}/diet/${segment(id)}/image`; },
-  async reports(query: { from: string; to: string }): Promise<HealthReport> {
-    return mapHealthReport(await requestJson(apiPath(`${ROOT}/reports`, query)));
-  },
 };
 
 function dietBody(input: DietInput): JsonObject {

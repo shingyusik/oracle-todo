@@ -5,10 +5,7 @@ import { ledgerApi } from "@/features/ledger/api/ledger-api";
 import {
   mapAccountBalance,
   mapCurrency,
-  mapLedgerComparison,
   mapLedgerEntry,
-  mapLedgerSummary,
-  mapLedgerTrend,
   mapLedgerTablePage,
   mapPage,
 } from "@/features/ledger/model/ledger-model";
@@ -119,119 +116,13 @@ describe("Ledger wire boundary", () => {
     });
   });
 
-  it("maps aligned comparison and trend ordinal dates", () => {
-    const currencySummary = (
-      currencyId: string,
-      currencyCode: string,
-      incomeMinor: number,
-      expenseMinor: number,
-      netChangeMinor: number,
-      entryCount: number,
-    ) => ({
-      currency_id: currencyId,
-      currency_code: currencyCode,
-      decimal_places: 2,
-      income_minor: incomeMinor,
-      expense_minor: expenseMinor,
-      net_change_minor: netChangeMinor,
-      entry_count: entryCount,
-    });
-    const summary = (start: number[], end: number[]) => ({
-      range: { start, end },
-      currencies: [],
-    });
-
-    const mappedComparison = mapLedgerComparison({
-      current: summary([2026, 213], [2026, 243]),
-      previous: summary([2026, 182], [2026, 212]),
-      currencies: [{
-        currency_id: "currency-usd",
-        currency_code: "USD",
-        current: currencySummary("currency-usd", "USD", 1000, 400, 600, 2),
-        previous: currencySummary("currency-usd", "USD", 800, 500, 300, 3),
-      }],
-    });
-    expect(mappedComparison.current.range).toEqual({ start: "2026-08-01", end: "2026-08-31" });
-    expect(mappedComparison.currencies).toMatchObject([{
-      currencyId: "currency-usd",
-      currencyCode: "USD",
-      current: { decimalPlaces: 2, incomeMinor: 1000, expenseMinor: 400, entryCount: 2 },
-      previous: { incomeMinor: 800, expenseMinor: 500, entryCount: 3 },
-    }]);
-
-    expect(mapLedgerTrend({
-      range: { start: [2026, 213], end: [2026, 214] },
-      granularity: "daily",
-      currencies: [{ currency_id: "currency-usd", currency_code: "USD", points: [{
-        start: [2026, 213], end: [2026, 213], income_minor: 100, expense_minor: 25,
-      }] }],
-    }).currencies[0]?.points[0]?.start).toBe("2026-08-01");
-    expect(mapLedgerTrend({
-      range: { start: [0, 1], end: [0, 1] },
-      granularity: "daily",
-      currencies: [],
-    }).range.start).toBe("0000-01-01");
-    expect(mapLedgerTrend({
-      range: { start: [0, 366], end: [0, 366] },
-      granularity: "daily",
-      currencies: [],
-    }).range.start).toBe("0000-12-31");
-  });
-
-  it("rejects invalid ordinal report dates", () => {
-    expect(() => mapLedgerTrend({
-      range: { start: [2026, 366], end: [2026, 366] },
-      granularity: "daily",
-      currencies: [],
-    })).toThrow(/range.start/);
-    expect(() => mapLedgerTrend({
-      range: { start: [2026, 213], end: [2026, 213] },
-      granularity: "daily",
-      currencies: [{ currency_id: "currency-usd", currency_code: "USD", points: [{
-        start: [2026, 213], end: [2026, 213],
-        income_minor: Number.MAX_SAFE_INTEGER + 1, expense_minor: 0,
-      }] }],
-    })).toThrow(/income_minor/);
-  });
-
-  it("maps exact minor-unit entry and report fields", () => {
+  it("maps exact minor-unit entry fields", () => {
     expect(mapLedgerEntry(entry)).toMatchObject({
       writtenAt: "2026-07-31T01:00:00Z",
       entryType: "expense",
       amountMinor: 12000,
       currencyId: "currency-1",
     });
-    expect(mapLedgerSummary({
-      range: { start: "2026-07-01", end: "2026-07-31" },
-      currencies: [{
-        currency_id: "currency-1",
-        currency_code: "KRW",
-        decimal_places: 0,
-        income_minor: 50000,
-        expense_minor: 12000,
-        net_change_minor: 38000,
-        entry_count: 2,
-      }],
-    }).currencies[0]).toEqual({
-      currencyId: "currency-1",
-      currencyCode: "KRW",
-      decimalPlaces: 0,
-      incomeMinor: 50000,
-      expenseMinor: 12000,
-      netChangeMinor: 38000,
-      entryCount: 2,
-    });
-  });
-
-  it("maps summary dates returned by the Rust API and rejects invalid ordinals", () => {
-    expect(mapLedgerSummary({
-      range: { start: [2026, 244], end: [2026, 250] }, currencies: [],
-    }).range).toEqual({ start: "2026-09-01", end: "2026-09-07" });
-    for (const start of [[2026, 366], [2026, 0], [2026, 1, 2]]) {
-      expect(() => mapLedgerSummary({
-        range: { start, end: [2026, 250] }, currencies: [],
-      })).toThrow(/range.start/);
-    }
   });
 
   it("maps account-balance precision only from the supported integer range", () => {
@@ -267,40 +158,12 @@ describe("Ledger wire boundary", () => {
     expect(() => mapLedgerEntry({ ...entry, amount: -1 })).toThrow(/amount/);
   });
 
-  it("rejects impossible unsigned and precision values but keeps signed totals", () => {
+  it("rejects impossible unsigned and precision values", () => {
     expect(() => mapCurrency({
       id: "currency-1", code: "KRW", name: "Won", symbol: "₩",
       decimal_places: 19, active: true,
     })).toThrow(/decimal_places/);
     expect(() => mapPage({ items: [], next_offset: -1 }, mapLedgerEntry)).toThrow(/next_offset/);
-    const reportCurrency = {
-      currency_id: "currency-1", currency_code: "KRW",
-      income_minor: 1, expense_minor: 1, net_change_minor: 0, entry_count: 1,
-    };
-    expect(() => mapLedgerSummary({
-      range: { start: "2026-07-01", end: "2026-07-31" },
-      currencies: [reportCurrency],
-    })).toThrow(/decimal_places/);
-    expect(() => mapLedgerSummary({
-      range: { start: "2026-07-01", end: "2026-07-31" },
-      currencies: [{ ...reportCurrency, decimal_places: 19 }],
-    })).toThrow(/decimal_places/);
-    expect(() => mapLedgerSummary({
-      range: { start: "2026-07-01", end: "2026-07-31" },
-      currencies: [{
-        currency_id: "currency-1", currency_code: "KRW",
-        decimal_places: 0,
-        income_minor: 1, expense_minor: 1, net_change_minor: -2, entry_count: -1,
-      }],
-    })).toThrow(/entry_count/);
-    expect(mapLedgerSummary({
-      range: { start: "2026-07-01", end: "2026-07-31" },
-      currencies: [{
-        currency_id: "currency-1", currency_code: "KRW",
-        decimal_places: 0,
-        income_minor: 1, expense_minor: 3, net_change_minor: -2, entry_count: 1,
-      }],
-    }).currencies[0]?.netChangeMinor).toBe(-2);
   });
 
   it("builds encoded queries while preserving false and zero", async () => {

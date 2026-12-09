@@ -279,7 +279,7 @@ Raven은 검증된 Access JWT의 `common_name` claim으로 호출자를 식별�
 
 | 도구 | 필요한 scope |
 | --- | --- |
-| `<domain>` 조회: search, choices, get, list, history, reports, audit, doctor | `raven.<domain>.read` |
+| `<domain>` 조회: search, choices, get, list, history, audit, doctor | `raven.<domain>.read` |
 | `<domain>` 변경: create, update, transition, archive, restore, materialize, daily upsert | `raven.<domain>.write` |
 | `raven_dashboard` | 세 도메인 read scope 모두 |
 | `ledger_export` | `raven.ledger.read`, `raven.ledger.export` |
@@ -331,8 +331,8 @@ origin과 정확히 같아야 하며 다르면 `403`입니다. 브라우저가 �
 5. 수정 전에 상세 항목을 읽고 필요한 곳에 `updated_at`을 `expected_updated_at`으로
    전달합니다. 충돌하면 재조회·조정합니다. 버전 조건을 제거하지 않습니다.
 
-Dashboard, ToDo 타입별 생성·편집·생명주기·루틴 생성·이력, Ledger 기준 데이터·거래·이체·잔액·보고서·감사,
-Health 식단·사진·배변·투약·일일 지표·보고서·복구·감사 도구를 제공합니다.
+Dashboard, ToDo 타입별 생성·편집·생명주기·루틴 생성·이력, Ledger 기준 데이터·거래·이체·잔액·감사,
+Health 식단·사진·배변·투약·일일 지표·복구·감사 도구를 제공합니다.
 영구 삭제는 확인된 Ledger 계좌 분류 purge만 제공합니다.
 임의 명령·SQL·로컬 파일 경로·원격 이미지 URL·일반 metric-add 도구는 제공하지 않습니다.
 
@@ -404,8 +404,6 @@ MCP 도구와 CLI 명령은 같은 애플리케이션 서비스를 호출하므�
 | ToDo 거부 코드 | `validation_error`, `policy_error`, `goal_*` | 모든 거부 입력이 `validation_error` |
 | Ledger 레코드 | `amount_minor`와 계정·분류·통화 이름 | 저장 레코드와 최소 단위 `amount`, 이체 양쪽은 `{entry,account_name,category_name,currency_code}` |
 | Ledger 기준 데이터·잔액 | `account_category_id`, `opening_balance_minor`, 평면 잔액 행 | `category_id`, `opening_balance`, `account`를 포함한 잔액 행 |
-| Ledger 보고서 날짜 | `range`가 ISO `YYYY-MM-DD` | `range`가 `[year, ordinal_day]`, Health 보고서는 두 어댑터 모두 이 형식 |
-| `ledger_report_compare` | `current`, `previous` | 동일하며 통화별 `currencies` 차이 추가 |
 | Health 감사 `occurred_at` | RFC 3339 | `[year, ordinal, hour, minute, second, nanosecond, offset_h, offset_m, offset_s]` |
 | 보관 레코드 읽기 | Ledger `entry show`는 숨김, Health `show`는 반환 | `*_get`에 `include_archived=true` 필요 |
 | 영구 삭제 | 미리보기는 `confirmation_id`를 출력하고 `2`(`confirmation_mismatch`)로 종료, 삭제는 `{purged,id}` | 미리보기 성공, 삭제는 `{ok:true}`, 잘못된 확인값은 `validation_error` |

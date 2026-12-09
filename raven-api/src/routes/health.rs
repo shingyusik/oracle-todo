@@ -9,7 +9,6 @@ use health_engine::application::commands::{
     MediaUpload, UpdateDietEntry, UpdateHealthEvent,
 };
 use health_engine::application::ports::{EventQuery, Page, exact_page};
-use health_engine::application::reports::HealthReportRange;
 use health_engine::application::service::HealthService;
 use health_engine::application::table::{
     BowelTableFilterField, BowelTableGroup, BowelTableSortField, DietTableFilterField,
@@ -54,7 +53,6 @@ pub fn router() -> Router<RavenApiState> {
         .route("/table/query", post(query_table))
         .route("/table/groups", post(table_groups))
         .route("/table/lookups", get(table_lookups))
-        .route("/reports", get(reports))
         .route("/records", get(records))
         .route("/audit/:record_type/:record_id", get(audit))
         .layer(axum::extract::DefaultBodyLimit::max(MAX_JSON_BYTES));
@@ -95,13 +93,6 @@ struct EventListQuery {
     daily_only: bool,
     #[serde(default)]
     metrics_only: bool,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReportsQuery {
-    from: String,
-    to: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -837,19 +828,6 @@ async fn diet_image_read(
         "nosniff".parse().expect("constant header"),
     );
     Ok((headers, Bytes::from(bytes)))
-}
-
-async fn reports(
-    State(state): State<RavenApiState>,
-    query: Result<Query<ReportsQuery>, QueryRejection>,
-) -> Result<Json<Value>, ApiError> {
-    let query = query_value(query)?;
-    let range = HealthReportRange {
-        from: parse_date(&query.from, "from")?,
-        to: parse_date(&query.to, "to")?,
-    };
-    let value = health(&state, false, move |service| service.reports(range)).await?;
-    Ok(Json(json!(value)))
 }
 
 async fn audit(

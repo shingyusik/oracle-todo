@@ -2,18 +2,14 @@ import {
   type Account,
   type AccountBalance,
   type AccountCategory,
-  type BreakdownRow,
   type Currency,
-  type LedgerComparison,
   type LedgerEntry,
   type LedgerEntryInput,
   type LedgerEntryUpdate,
   type LedgerEntryView,
-  type LedgerSummary,
   type LedgerTableLookups,
   type LedgerTableOccurrence,
   type LedgerTableScope,
-  type LedgerTrend,
   type MasterPurgePreview,
   type TransactionCategory,
   type TransactionCategoryKind,
@@ -23,15 +19,11 @@ import {
   mapAccount,
   mapAccountBalance,
   mapAccountCategory,
-  mapBreakdown,
   mapCurrency,
-  mapLedgerComparison,
   mapLedgerEntry,
   mapLedgerEntryView,
-  mapLedgerSummary,
   mapLedgerTableLookups,
   mapLedgerTablePage,
-  mapLedgerTrend,
   mapMasterPurgePreview,
   mapPage,
   mapTransactionCategory,
@@ -39,7 +31,6 @@ import {
 } from "@/features/ledger/model/ledger-model";
 import { mapTableGroups } from "@/features/workbench/api/table-groups";
 import type { PlannerTableSettings } from "@/features/workbench/model/planner-model";
-import { mapTransactionAnalysis } from "@/features/ledger/model/ledger-analysis";
 import { localCalendarDate } from "@/features/workbench/model/planner-model";
 import { tableFilterValue } from "@/features/workbench/model/table-query";
 import {
@@ -66,10 +57,6 @@ export type EntryQuery = PageQuery & {
   content?: string;
   includeArchived?: boolean;
 };
-export type ReportRangeInput = { from: string; to: string };
-export type ReportSelection =
-  | { period: "current_month" | "previous_month" | "current_year" }
-  | { period: "custom"; from: string; to: string };
 
 export type LedgerTablePage = { items: LedgerTableOccurrence[]; nextOffset: number | null };
 
@@ -93,10 +80,6 @@ export const ledgerApi = {
     referenceDate: Pick<Date, "getFullYear" | "getMonth" | "getDate"> = new Date()) {
     return mapTableGroups(await requestJson(`${ROOT}/table/groups`, jsonRequest("POST",
       tableQueryBody(scope, settings, 0, referenceDate))));
-  },
-  async analyzeTable(settings: PlannerTableSettings, referenceDate = new Date()) {
-    return mapTransactionAnalysis(await requestJson(`${ROOT}/table/analysis`, jsonRequest("POST",
-      tableQueryBody("ledger.transactions", settings, 0, referenceDate))));
   },
   async queryTable(
     scope: LedgerTableScope,
@@ -277,25 +260,6 @@ export const ledgerApi = {
   ): Promise<void> {
     await requestJson(`${ROOT}/${kind}/${segment(id)}`, jsonRequest("DELETE", { confirmation }));
   },
-  async summary(input: ReportRangeInput): Promise<LedgerSummary> {
-    return mapLedgerSummary(await requestJson(apiPath(`${ROOT}/reports/summary`, reportQuery(input))));
-  },
-  async categoryReport(input: ReportRangeInput): Promise<BreakdownRow[]> {
-    return mapBreakdown(await requestJson(apiPath(`${ROOT}/reports/categories`, reportQuery(input))));
-  },
-  async compare(input: ReportSelection): Promise<LedgerComparison> {
-    return mapLedgerComparison(await requestJson(apiPath(`${ROOT}/reports/compare`, {
-      period: input.period,
-      from: input.period === "custom" ? input.from : undefined,
-      to: input.period === "custom" ? input.to : undefined,
-    })));
-  },
-  async trend(input: ReportRangeInput): Promise<LedgerTrend> {
-    return mapLedgerTrend(await requestJson(apiPath(`${ROOT}/reports/trend`, {
-      from: input.from,
-      to: input.to,
-    })));
-  },
 };
 
 async function masterPage<T>(
@@ -367,10 +331,6 @@ async function transferFingerprint(payload: JsonObject): Promise<string> {
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
-}
-
-function reportQuery(input: ReportRangeInput) {
-  return { from: input.from, to: input.to };
 }
 
 function clean(value: Record<string, JsonValue | undefined>): JsonObject {

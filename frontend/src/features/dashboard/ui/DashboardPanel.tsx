@@ -17,22 +17,14 @@ import {
 } from "@/features/dashboard/model/dashboard-widgets";
 import { DashboardChart } from "@/features/dashboard/ui/DashboardChart";
 import { CompletionRangeControls } from "@/features/dashboard/ui/CompletionRangeControls";
-import {
-  DashboardLedgerHighlights,
-  type DashboardLedgerNavigation,
-} from "@/features/dashboard/ui/DashboardLedgerHighlights";
 import { DashboardLineChart } from "@/features/dashboard/ui/DashboardLineChart";
 import { DashboardStatusCard } from "@/features/dashboard/ui/DashboardStatusCard";
-import { DashboardHealthHighlights } from "@/features/dashboard/ui/DashboardHealthHighlights";
 import type { WorkbenchController } from "@/features/workbench/model/workbench-model";
 
 const DASHBOARD_STATUS_PREVIEW_LIMIT = 4;
 
 type DashboardPanelProps = {
   controller: WorkbenchController;
-  ledgerMutationEpoch: number;
-  healthMutationEpoch?: number;
-  onLedgerNavigate: (navigation: DashboardLedgerNavigation) => void;
 };
 
 type DashboardStatusWidgetId = "area-status" | "project-status";
@@ -50,9 +42,6 @@ type DashboardWidgetProps = {
 
 export function DashboardPanel({
   controller,
-  ledgerMutationEpoch,
-  healthMutationEpoch,
-  onLedgerNavigate,
 }: DashboardPanelProps) {
   const { workspaceItems } = controller;
   const today = dashboardToday();
@@ -215,17 +204,6 @@ export function DashboardPanel({
           }}
         />
       ) : null}
-      <DashboardLedgerHighlights
-        mutationEpoch={ledgerMutationEpoch}
-        onNavigate={onLedgerNavigate}
-      />
-      <DashboardHealthHighlights
-        mutationEpoch={healthMutationEpoch}
-        onNavigate={() => {
-          controller.selectTab("health");
-          controller.selectTab("reports");
-        }}
-      />
     </section>
   );
 }

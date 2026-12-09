@@ -158,9 +158,7 @@ UI 텍스트 필터와 같은 Unicode 대소문자 정규화를 사용합니다.
 | `ledger account-category` | `create`, `update`, `list`, `purge` |
 | `ledger account` | `create`, `update`, `list` |
 | `ledger category` | `create`, `update`, `list` |
-| `ledger reports` | 양 끝 날짜를 포함하는 기간의 요약 또는 분류별 보고서 |
 | `ledger balances` | 현재 계좌 잔액 |
-| `ledger compare` | 지정 기간과 바로 앞의 같은 길이 기간 비교 |
 | `ledger audit` | 한 레코드의 감사 이력 페이지. 별칭 `history` |
 | `ledger doctor` | 범위를 제한한 읽기 전용 정합성 진단 |
 | `ledger export` | 결정적인 schema-v3 JSON 내보내기 |
@@ -234,7 +232,6 @@ Currency·account-category·account·category 목록은 `--query <text>`, `--inc
 | `health bowel` | 같은 생명주기 |
 | `health medication` | 같은 생명주기 |
 | `health metric` | `daily-upsert`, `list`, `show`, `archive`, `restore` |
-| `health reports` | `--from`, `--to` 양 끝 날짜를 포함하는 기간 보고서 |
 | `health audit` | 한 레코드의 감사 이력 페이지 |
 | `health table` | `query --json <body>`, `lookups --scope <scope>` |
 
@@ -249,7 +246,6 @@ raven health medication add \
   --at 2026-07-31T08:00:00+09:00 --name Vitamin-D --dose 1 --unit tablet
 raven health metric daily-upsert \
   --json '[{"at":"2026-07-31T07:00:00+09:00","category":"weight","key":"body_weight","name":"Body weight","value":70.2,"unit":"kg"}]'
-raven health reports --from 2026-07-01 --to 2026-07-31 --format json
 raven health audit health_event <id> --limit 100 --format json
 ```
 

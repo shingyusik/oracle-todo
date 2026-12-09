@@ -8,9 +8,8 @@
 - `todo.sqlite`, `ledger.sqlite`, and `health.sqlite` are independent sources of truth.
 - Every domain mutation goes through its application service and writes audit history.
 - CLI, HTTP and MCP are adapters; none may bypass service policy.
-- The UI Dashboard shows ToDo analytics, Ledger highlights, and Health Journal trends
-  with a diet-tag Bristol comparison heatmap. Ledger and Health Journal do not
-  have duplicate Overview pages.
+- The UI Dashboard shows ToDo analytics. Ledger and Health Journal do not
+  have duplicate Overview or Reports/Analysis pages.
 
 Read `README.md` and the relevant operations reference before changing schemas, commands,
 API behavior, or lifecycle policy.
@@ -25,8 +24,8 @@ do no I/O and never depend on another engine.
 | `raven-cli` | Native `raven` binary, paths, logging, dispatch, import, API/UI/MCP startup |
 | `raven-api` | Auth, `/api/v1` composition, safe errors, Dashboard, UI session/static serving, MCP adapter |
 | `todo-engine` | ToDo item graph, recurrence, lifecycle, SQLite, reusable adapters |
-| `ledger-engine` | Money/master data, entries, transfers, reports, audit, SQLite |
-| `health-engine` | Diet/media, health events, reports, record inspection, audit, SQLite |
+| `ledger-engine` | Money/master data, entries, transfers, balances, audit, SQLite |
+| `health-engine` | Diet/media, health events, record inspection, audit, SQLite |
 | `frontend` | Static ToDo Dashboard and ToDo/Ledger/Health workspaces |
 | `backend` | Namespaced presentation preferences stored in `todo.sqlite` |
 

@@ -5,50 +5,6 @@ import { defaultLedgerTableSettings } from "@/features/ledger/model/ledger-table
 
 afterEach(() => vi.unstubAllGlobals());
 
-const comparison = {
-  current: { range: { start: [2026, 213], end: [2026, 243] }, currencies: [] },
-  previous: { range: { start: [2026, 182], end: [2026, 212] }, currencies: [] },
-  currencies: [],
-};
-const trend = {
-  range: { start: [2026, 213], end: [2026, 214] },
-  granularity: "daily",
-  currencies: [],
-};
-
-describe("ledger report API", () => {
-  it("sends identical filter and group conditions to analysis and table queries", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(response({ buckets: [] }))
-      .mockResolvedValueOnce(response({ items: [], next_offset: null }));
-    vi.stubGlobal("fetch", fetchMock);
-    const settings = defaultLedgerTableSettings("ledger.transactions");
-    settings.filterRules = [{ id: "content", field: "content", type: "text", operator: "contains", value: "subscription" }];
-    settings.groupSettings.groupBy = "month";
-    settings.groupSettings.hiddenGroupKeys = ["2026-07"];
-    await ledgerApi.analyzeTable(settings, new Date(2026, 8, 29));
-    await ledgerApi.queryTable("ledger.transactions", settings, 0, new Date(2026, 8, 29));
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/ledger/table/analysis");
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(JSON.parse(fetchMock.mock.calls[1][1].body));
-  });
-  it("uses preset or custom comparison query contracts and automatic trends", async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(response(comparison))
-      .mockResolvedValueOnce(response(comparison))
-      .mockResolvedValueOnce(response(trend));
-    vi.stubGlobal("fetch", fetchMock);
-
-    await ledgerApi.compare({ period: "current_month" });
-    await ledgerApi.compare({ period: "custom", from: "2026-08-01", to: "2026-08-31" });
-    await ledgerApi.trend({ from: "2026-08-01", to: "2026-08-31" });
-
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      "/api/v1/ledger/reports/compare?period=current_month",
-      "/api/v1/ledger/reports/compare?period=custom&from=2026-08-01&to=2026-08-31",
-      "/api/v1/ledger/reports/trend?from=2026-08-01&to=2026-08-31",
-    ]);
-  });
-});
-
 describe("ledger table API", () => {
   it("posts one strict server-side table page and parses occurrence rows", async () => {
     const fetchMock = vi.fn().mockResolvedValue(response({

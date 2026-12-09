@@ -8,20 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DashboardChartSpec } from "@/features/dashboard/model/dashboard-widgets";
 import { DashboardChart } from "@/features/dashboard/ui/DashboardChart";
 import { DashboardPanel } from "@/features/dashboard/ui/DashboardPanel";
-import { HealthSummaryCard } from "@/features/dashboard/ui/HealthSummaryCard";
 import { RecentActivityCard } from "@/features/dashboard/ui/RecentActivityCard";
-import { healthApi } from "@/features/health/api/health-api";
-import {
-  loadLedgerReport,
-  type LedgerReportData,
-} from "@/features/ledger/api/ledger-report-loader";
 import type { WorkbenchController } from "@/features/workbench/model/workbench-model";
 import { WorkbenchPageClient } from "@/features/workbench/ui/WorkbenchPageClient";
-
-vi.mock("@/features/ledger/api/ledger-report-loader", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/features/ledger/api/ledger-report-loader")>(),
-  loadLedgerReport: vi.fn(),
-}));
 
 type TestItem = {
   id: string;
@@ -38,10 +27,6 @@ type TestItem = {
 };
 
 const today = "2026-07-29";
-const dashboardLedgerProps = {
-  ledgerMutationEpoch: 0,
-  onLedgerNavigate: vi.fn(),
-};
 
 function jsonResponse(value: unknown = []): Response {
   return {
@@ -210,29 +195,10 @@ function dashboardPanelController(items: TestItem[]): WorkbenchController {
   } as unknown as WorkbenchController;
 }
 
-function emptyLedgerReportData(): LedgerReportData {
-  const currentRange = { start: "2026-07-01", end: "2026-07-31" };
-  const previousRange = { start: "2026-06-01", end: "2026-06-30" };
-  const current = { range: currentRange, currencies: [] };
-  return {
-    comparison: {
-      current,
-      previous: { range: previousRange, currencies: [] },
-      currencies: [],
-    },
-    categoryBreakdown: [],
-    trend: { range: currentRange, granularity: "daily", currencies: [] },
-    balances: [],
-    summary: current,
-  };
-}
-
 describe("DashboardPanel", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 6, 29, 12));
-    vi.mocked(loadLedgerReport).mockReset().mockReturnValue(new Promise(() => undefined));
-    vi.spyOn(healthApi, "reports").mockReturnValue(new Promise(() => undefined));
   });
 
   afterEach(() => {
@@ -241,19 +207,7 @@ describe("DashboardPanel", () => {
     vi.unstubAllGlobals();
   });
 
-  it("points Health Journal detailed analysis to Reports", () => {
-    render(
-      <HealthSummaryCard
-        projection={{ status: "ok", data: { metrics: [], recentDietTags: [] } }}
-      />,
-    );
-
-    expect(screen.getByRole("region", { name: "Health Journal summary" }))
-      .toHaveTextContent("Detailed analysis is available in Reports.");
-  });
-
-  it("renders ToDo analytics followed by Ledger highlights without requesting unified summaries", async () => {
-    vi.mocked(loadLedgerReport).mockResolvedValueOnce(emptyLedgerReportData());
+  it("renders ToDo analytics without Ledger or Health Journal highlights", async () => {
     const fetchMock = await renderLoadedDashboard(populatedItems());
 
     for (const name of [
@@ -263,35 +217,18 @@ describe("DashboardPanel", () => {
     ]) {
       expect(screen.getByRole("region", { name })).toBeVisible();
     }
-    for (const name of ["Today's Plan", "Health Journal summary", "Recent activity"]) {
+    for (const name of [
+      "Today's Plan",
+      "Health Journal summary",
+      "Recent activity",
+      "Ledger highlights",
+      "Health Journal highlights",
+    ]) {
       expect(screen.queryByRole("region", { name })).toBeNull();
     }
-    const ledger = await screen.findByRole("region", { name: "Ledger highlights" });
-    expect(await within(ledger).findByText("No Ledger currencies available."))
-      .toBeVisible();
-    const health = screen.getByRole("region", { name: "Health Journal highlights" });
-    expect(ledger.nextElementSibling).toBe(health);
-    expect(document.querySelector(".dashboard-panel")?.lastElementChild).toBe(health);
     expect(
       fetchMock.mock.calls.some(([url]) => url === "/api/v1/dashboard"),
     ).toBe(false);
-  });
-
-  it("keeps loaded ToDo analytics when Ledger highlights fail", async () => {
-    vi.mocked(loadLedgerReport).mockRejectedValueOnce(
-      new Error("C:\\private\\ledger.sqlite failed"),
-    );
-    await renderLoadedDashboard(populatedItems());
-
-    for (const name of ["Today's work", "Completion history", "Status"]) {
-      expect(screen.getByRole("region", { name })).toBeVisible();
-    }
-    const ledger = await screen.findByRole("region", { name: "Ledger highlights" });
-    expect(await within(ledger).findByRole("alert"))
-      .toHaveTextContent("Could not load Ledger highlights.");
-    expect(within(ledger).getByRole("button", { name: "Retry Ledger highlights" }))
-      .toBeVisible();
-    expect(screen.queryByRole("button", { name: "Retry Dashboard" })).toBeNull();
   });
 
   it("keeps same-time activity actions as distinct React rows", () => {
@@ -717,7 +654,6 @@ describe("DashboardPanel", () => {
     const user = setupUser();
     render(
       <DashboardPanel
-        {...dashboardLedgerProps}
         controller={dashboardPanelController(populatedItems())}
       />,
     );
@@ -745,7 +681,6 @@ describe("DashboardPanel", () => {
     const items = statusCardItems();
     render(
       <DashboardPanel
-        {...dashboardLedgerProps}
         controller={dashboardPanelController(items)}
       />,
     );
@@ -776,7 +711,6 @@ describe("DashboardPanel", () => {
     const items = statusCardItems();
     const { rerender } = render(
       <DashboardPanel
-        {...dashboardLedgerProps}
         controller={dashboardPanelController(items)}
       />,
     );
@@ -788,7 +722,6 @@ describe("DashboardPanel", () => {
 
     rerender(
       <DashboardPanel
-        {...dashboardLedgerProps}
         controller={dashboardPanelController(
           items.filter(
             (item) => !item.id.endsWith("-5") && !item.id.endsWith("-6"),
@@ -800,7 +733,6 @@ describe("DashboardPanel", () => {
 
     rerender(
       <DashboardPanel
-        {...dashboardLedgerProps}
         controller={dashboardPanelController(items)}
       />,
     );
@@ -1116,7 +1048,6 @@ describe("DashboardPanel", () => {
     }));
     render(
       <DashboardPanel
-        {...dashboardLedgerProps}
         controller={dashboardPanelController([...completedItems, ...openItems])}
       />,
     );

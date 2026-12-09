@@ -150,8 +150,8 @@ fn ledger_projection(
         .collect();
     Ok(Projection {
         data: LedgerDashboard {
-            period_start: summary.range.start,
-            period_end: summary.range.end,
+            period_start: summary.period_start,
+            period_end: summary.period_end,
             currencies: summary
                 .currencies
                 .into_iter()

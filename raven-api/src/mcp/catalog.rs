@@ -31,11 +31,7 @@ impl Spec {
         );
         tool.annotations = Some(
             ToolAnnotations::new()
-                .read_only(
-                    method == "GET"
-                        || path.ends_with("/table/query")
-                        || path.ends_with("/table/analysis"),
-                )
+                .read_only(method == "GET" || path.ends_with("/table/query"))
                 .open_world(false),
         );
         Self {
@@ -266,23 +262,6 @@ pub(super) fn build() -> Vec<Spec> {
         "/api/v1/ledger/account-balances",
         object(&page(), &[]),
     ));
-    for report in ["summary", "categories", "trend"] {
-        tools.push(Spec::new(
-            &format!("ledger_report_{report}"),
-            "Read UI report for an inclusive calendar range.",
-            "GET",
-            &format!("/api/v1/ledger/reports/{report}"),
-            object(&[("from", date()), ("to", date())], &["from", "to"]),
-        ));
-    }
-    tools.push(Spec::new("ledger_report_compare","Compare UI report periods. Presets use server local date; custom requires from/to and presets must omit them.","GET","/api/v1/ledger/reports/compare",object(&[("period",choices(&["current_month","previous_month","current_year","custom"])),("from",date()),("to",date())],&["period"])));
-    tools.push(Spec::new(
-        "ledger_analysis",
-        "Read the UI transaction analysis using the same table query, filters and context.",
-        "POST",
-        "/api/v1/ledger/table/analysis",
-        table_for_scope("ledger.transactions"),
-    ));
 
     tools.push(Spec::new("health_diet_create","Create a UI diet record with current meal/tag choices. Use request_key for durable create retries; otherwise search before retrying.","POST","/api/v1/health/diet",object(&diet_fields(false),&["occurred_at","meal_type","food_name"])));
     tools.push(Spec::new("health_diet_update","Edit diet record. expected_updated_at prevents stale edits; note:null clears note; remove_image removes its photo.","PATCH","/api/v1/health/diet/{id}",object(&diet_fields(true),&["id","expected_updated_at"])));
@@ -358,13 +337,6 @@ pub(super) fn build() -> Vec<Spec> {
         "GET",
         "/api/v1/health/records",
         object(&page(), &[]),
-    ));
-    tools.push(Spec::new(
-        "health_reports",
-        "Read UI health reports for an inclusive calendar date range.",
-        "GET",
-        "/api/v1/health/reports",
-        object(&[("from", date()), ("to", date())], &["from", "to"]),
     ));
     for (domain, types) in [
         (

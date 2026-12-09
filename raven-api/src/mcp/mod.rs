@@ -177,7 +177,7 @@ impl McpAdapter {
         ) {
             return self.image(spec, &args).await;
         }
-        if spec.path.ends_with("/table/query") || name == "ledger_analysis" {
+        if spec.path.ends_with("/table/query") {
             let scoped = schema::table_for_scope(args["scope"].as_str().unwrap());
             if !jsonschema::is_valid(&scoped, &args) {
                 return failure(
@@ -254,7 +254,7 @@ impl McpAdapter {
                 path = path.replace(&format!("{{{key}}}"), &segment(value.as_str().unwrap()));
             }
         }
-        if spec.path.ends_with("/table/query") || name == "ledger_analysis" {
+        if spec.path.ends_with("/table/query") {
             let default_sorts = if name.starts_with("ledger_") {
                 if args["scope"] == "ledger.transactions" {
                     json!([{"field":"date","direction":"desc"}])
@@ -320,9 +320,7 @@ impl McpAdapter {
             .oneshot(request)
             .await
             .unwrap_or_else(|never| match never {});
-        let mutation = method != "GET"
-            && !path.ends_with("/table/query")
-            && !path.ends_with("/table/analysis");
+        let mutation = method != "GET" && !path.ends_with("/table/query");
         self.json_response(response, mutation).await
     }
 

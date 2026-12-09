@@ -38,10 +38,6 @@ const loadedState: HealthState = {
   dietStatus: "loaded",
   dietError: null,
   dietEntries: [entry],
-  reportStatus: "idle",
-  reportError: null,
-  report: null,
-  reportSelection: { preset: 30 },
 };
 
 function controller(
@@ -83,8 +79,6 @@ function controller(
     refreshMedication: vi.fn().mockResolvedValue(true),
     refreshBowel: vi.fn().mockResolvedValue(true),
     refreshDiet: vi.fn().mockResolvedValue(true),
-    runReports: vi.fn(),
-    retryReports: vi.fn(),
     createDiet: vi.fn(),
     updateDiet: vi.fn(),
     archiveDiet: vi.fn().mockResolvedValue(undefined),

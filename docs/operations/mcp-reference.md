@@ -290,7 +290,7 @@ Each tool requires scopes; the mapping matches the gateway policy:
 
 | Tools | Required scopes |
 | --- | --- |
-| `<domain>` reads: search, choices, get, list, history, reports, audit, doctor | `raven.<domain>.read` |
+| `<domain>` reads: search, choices, get, list, history, audit, doctor | `raven.<domain>.read` |
 | `<domain>` writes: create, update, transition, archive, restore, materialize, daily upsert | `raven.<domain>.write` |
 | `raven_dashboard` | All three domain read scopes |
 | `ledger_export` | `raven.ledger.read`, `raven.ledger.export` |
@@ -345,8 +345,8 @@ limited to 16 MiB.
    wherever required. On conflict, reread and reconcile; do not remove the guard.
 
 Tool groups include Dashboard; ToDo typed creation/editing, lifecycle, routine materialization
-and history; Ledger master data, transactions, transfers, balances, reports and audit;
-Health diet/photos, bowel, medication, daily metrics, reports, recovery and audit.
+and history; Ledger master data, transactions, transfers, balances and audit;
+Health diet/photos, bowel, medication, daily metrics, recovery and audit.
 Only confirmed Ledger account-category purge is exposed. No arbitrary command, SQL,
 local-file path, remote-image URL or generic metric-add tool is exposed.
 
@@ -420,8 +420,6 @@ atomicity and audit policy match. Adapter-level differences:
 | ToDo rejection codes | `validation_error`, `policy_error`, `goal_*` | `validation_error` for every rejected input |
 | Ledger records | `amount_minor` plus resolved account/category/currency names | Stored entry with minor-unit `amount`; transfer sides as `{entry,account_name,category_name,currency_code}` |
 | Ledger masters, balances | `account_category_id`, `opening_balance_minor`, flat balance rows | `category_id`, `opening_balance`, balance rows with nested `account` |
-| Ledger report dates | `range` as ISO `YYYY-MM-DD` | `range` as `[year, ordinal_day]`; Health reports use this form on both adapters |
-| `ledger_report_compare` | `current`, `previous` | Same, plus per-currency `currencies` deltas |
 | Health audit `occurred_at` | RFC 3339 | `[year, ordinal, hour, minute, second, nanosecond, offset_h, offset_m, offset_s]` |
 | Archived reads | Ledger `entry show` hides archived; Health `show` returns them | `*_get` requires `include_archived=true` |
 | Purge | Preview prints `confirmation_id` and exits `2` (`confirmation_mismatch`); purge prints `{purged,id}` | Preview succeeds; purge returns `{ok:true}`; wrong confirmation is `validation_error` |

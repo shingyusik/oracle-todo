@@ -8,9 +8,6 @@ use ledger_engine::application::error::{LedgerError, LedgerResult};
 use ledger_engine::application::export::ExportOptions;
 use ledger_engine::application::ports::{AuditEvent, EntryQuery, Page};
 use ledger_engine::application::queries::{AccountBalanceView, EntryView, TransferView};
-use ledger_engine::application::reports::{
-    CurrencySummary, LedgerComparison, LedgerSummary, ReportPeriod, ReportRange,
-};
 use ledger_engine::application::service::LedgerService;
 use ledger_engine::application::transfers::{
     TransferCommand, TransferOperationKey, UpdateTransferCommand,
@@ -27,11 +24,11 @@ use time::{Date, OffsetDateTime, macros::format_description};
 use crate::cli::{
     AccountCategoryCommand, AccountCategoryCreateArgs, AccountCategoryUpdateArgs, AccountCommand,
     AccountCreateArgs, AccountUpdateArgs, AuditArgs, CategoryCommand, CategoryCreateArgs,
-    CategoryKindArg, CategoryUpdateArgs, CompareArgs, CurrencyCommand, CurrencyCreateArgs,
-    CurrencyUpdateArgs, DoctorArgs, EntryAddArgs, EntryIdentityArgs, EntryListArgs,
-    EntryMutationTypeArg, EntryShowArgs, EntryTypeArg, EntryUpdateArgs, ExportArgs, LedgerCommand,
-    LedgerEntryCommand, MasterListArgs, OutputFormat, PageReadArgs, ReportArgs, ReportBy,
-    ReportRangeArgs, TableCommand, TransferArgs, TransferShowArgs, TransferUpdateArgs,
+    CategoryKindArg, CategoryUpdateArgs, CurrencyCommand, CurrencyCreateArgs, CurrencyUpdateArgs,
+    DoctorArgs, EntryAddArgs, EntryIdentityArgs, EntryListArgs, EntryMutationTypeArg,
+    EntryShowArgs, EntryTypeArg, EntryUpdateArgs, ExportArgs, LedgerCommand, LedgerEntryCommand,
+    MasterListArgs, OutputFormat, PageReadArgs, TableCommand, TransferArgs, TransferShowArgs,
+    TransferUpdateArgs,
 };
 use crate::config::RavenPaths;
 
@@ -130,9 +127,7 @@ fn execute(service: &mut Service, command: LedgerCommand) -> LedgerResult<()> {
         LedgerCommand::AccountCategory { command } => account_category(service, command),
         LedgerCommand::Category { command } => category(service, command),
         LedgerCommand::Currency { command } => currency(service, command),
-        LedgerCommand::Reports(args) => reports(service, args),
         LedgerCommand::Balances(args) => balances(service, args),
-        LedgerCommand::Compare(args) => compare(service, args),
         LedgerCommand::Audit(args) => audit(service, args),
         LedgerCommand::Doctor(args) => doctor(service, args),
         LedgerCommand::Export(args) => export(service, args),
@@ -616,61 +611,6 @@ fn list_categories(service: &Service, args: MasterListArgs) -> LedgerResult<()> 
     }
 }
 
-fn reports(service: &Service, args: ReportArgs) -> LedgerResult<()> {
-    let range = report_range(&args.range)?;
-    match args.by {
-        ReportBy::Summary => {
-            let report = service.summary(range)?;
-            match args.range.format {
-                OutputFormat::Json => print_json(&SummaryOutput::from(report)),
-                OutputFormat::Table => {
-                    println!("CURRENCY\tINCOME_MINOR\tEXPENSE_MINOR\tNET_CHANGE_MINOR\tENTRIES");
-                    for row in report.currencies {
-                        println!(
-                            "{}\t{}\t{}\t{}\t{}",
-                            table_cell(&row.currency_code),
-                            row.income_minor,
-                            row.expense_minor,
-                            row.net_change_minor,
-                            row.entry_count
-                        );
-                    }
-                    Ok(())
-                }
-            }
-        }
-
-        ReportBy::Category => {
-            let report = service.category_breakdown(range)?;
-            print_report_rows(report, args.range.format)
-        }
-    }
-}
-
-fn print_report_rows(
-    report: Vec<ledger_engine::application::reports::BreakdownRow>,
-    format: OutputFormat,
-) -> LedgerResult<()> {
-    match format {
-        OutputFormat::Json => print_json(&report),
-        OutputFormat::Table => {
-            println!("NAME\tCURRENCY\tINCOME_MINOR\tEXPENSE_MINOR\tNET_CHANGE_MINOR\tENTRIES");
-            for row in report {
-                println!(
-                    "{}\t{}\t{}\t{}\t{}\t{}",
-                    table_cell(&row.name),
-                    table_cell(&row.currency_code),
-                    row.income_minor,
-                    row.expense_minor,
-                    row.net_change_minor,
-                    row.entry_count
-                );
-            }
-            Ok(())
-        }
-    }
-}
-
 fn balances(service: &Service, args: PageReadArgs) -> LedgerResult<()> {
     let page = service.account_balances_page(page(&args))?;
     let output = PageOutput {
@@ -692,47 +632,6 @@ fn balances(service: &Service, args: PageReadArgs) -> LedgerResult<()> {
             }
             Ok(())
         }
-    }
-}
-
-fn compare(service: &Service, args: CompareArgs) -> LedgerResult<()> {
-    let range = explicit_range(&args.range.from, &args.range.to, "from", "to")?;
-    let (current, previous) =
-        ReportPeriod::Custom(range).comparison_ranges(OffsetDateTime::now_utc().date())?;
-    let report = service.compare(current, previous)?;
-    match args.range.format {
-        OutputFormat::Json => print_json(&ComparisonOutput::from(report)),
-        OutputFormat::Table => {
-            println!(
-                "RANGE\tFROM\tTO\tCURRENCY\tINCOME_MINOR\tEXPENSE_MINOR\tNET_CHANGE_MINOR\tENTRIES"
-            );
-            print_comparison_rows("current", &report.current);
-            print_comparison_rows("previous", &report.previous);
-            Ok(())
-        }
-    }
-}
-
-fn print_comparison_rows(label: &str, summary: &LedgerSummary) {
-    if summary.currencies.is_empty() {
-        println!(
-            "{}\t{}\t{}\t-\t0\t0\t0\t0",
-            label, summary.range.start, summary.range.end
-        );
-        return;
-    }
-    for row in &summary.currencies {
-        println!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
-            label,
-            summary.range.start,
-            summary.range.end,
-            table_cell(&row.currency_code),
-            row.income_minor,
-            row.expense_minor,
-            row.net_change_minor,
-            row.entry_count
-        );
     }
 }
 
@@ -840,19 +739,6 @@ fn export(service: &Service, args: ExportArgs) -> LedgerResult<()> {
             Ok(())
         }
     }
-}
-
-fn report_range(args: &ReportRangeArgs) -> LedgerResult<ReportRange> {
-    ReportRange::new(parse_date(&args.from, "from")?, parse_date(&args.to, "to")?)
-}
-
-fn explicit_range(
-    from: &str,
-    to: &str,
-    from_field: &'static str,
-    to_field: &'static str,
-) -> LedgerResult<ReportRange> {
-    ReportRange::new(parse_date(from, from_field)?, parse_date(to, to_field)?)
 }
 
 fn print_master_purge_preview(
@@ -1644,78 +1530,6 @@ impl From<&AccountBalanceView> for BalanceOutput {
             currency_code: value.currency_code.clone(),
             opening_balance_minor: value.account.opening_balance().minor_units(),
             current_balance_minor: value.current_balance_minor,
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct ReportRangeOutput {
-    start: String,
-    end: String,
-}
-
-impl From<ReportRange> for ReportRangeOutput {
-    fn from(value: ReportRange) -> Self {
-        Self {
-            start: value.start.to_string(),
-            end: value.end.to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct CurrencySummaryOutput {
-    currency_id: String,
-    currency_code: String,
-    income_minor: i64,
-    expense_minor: i64,
-    net_change_minor: i64,
-    entry_count: u64,
-}
-
-impl From<CurrencySummary> for CurrencySummaryOutput {
-    fn from(value: CurrencySummary) -> Self {
-        Self {
-            currency_id: value.currency_id,
-            currency_code: value.currency_code,
-            income_minor: value.income_minor,
-            expense_minor: value.expense_minor,
-            net_change_minor: value.net_change_minor,
-            entry_count: value.entry_count,
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct SummaryOutput {
-    range: ReportRangeOutput,
-    currencies: Vec<CurrencySummaryOutput>,
-}
-
-impl From<LedgerSummary> for SummaryOutput {
-    fn from(value: LedgerSummary) -> Self {
-        Self {
-            range: value.range.into(),
-            currencies: value
-                .currencies
-                .into_iter()
-                .map(CurrencySummaryOutput::from)
-                .collect(),
-        }
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct ComparisonOutput {
-    current: SummaryOutput,
-    previous: SummaryOutput,
-}
-
-impl From<LedgerComparison> for ComparisonOutput {
-    fn from(value: LedgerComparison) -> Self {
-        Self {
-            current: value.current.into(),
-            previous: value.previous.into(),
         }
     }
 }

@@ -101,18 +101,12 @@ exists. Never point either command at a live Raven home.
 ```bash
 mock_home="$(mktemp -d)"
 bash scripts/create-mock-db.sh "$mock_home"
-from="$(python3 -c 'from datetime import date,timedelta; print(date.today()-timedelta(days=89))')"
-to="$(python3 -c 'from datetime import date; print(date.today())')"
-cargo run -q -p raven-cli -- --home "$mock_home" ledger reports --from "$from" --to "$to"
 cargo run -q -p raven-cli -- --home "$mock_home" ledger balances
 ```
 
 ```powershell
 $mockHome = Join-Path ([IO.Path]::GetTempPath()) "raven-mock-$([guid]::NewGuid())"
 ./scripts/create-mock-db.ps1 -DataHome $mockHome
-$from = (Get-Date).Date.AddDays(-89).ToString('yyyy-MM-dd')
-$to = (Get-Date).Date.ToString('yyyy-MM-dd')
-cargo run -q -p raven-cli -- --home $mockHome ledger reports --from $from --to $to
 cargo run -q -p raven-cli -- --home $mockHome ledger balances
 ```
 

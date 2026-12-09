@@ -26,7 +26,7 @@ use crate::cli::{
     DietUpdateArgs, HealthAuditArgs, HealthCommand, HealthEventCategoryArg, HealthIdentityArgs,
     HealthIdentityReadArgs, HealthListArgs, MealArg, MedicationAddArgs, MedicationCommand,
     MedicationListArgs, MedicationUnitArg, MedicationUpdateArgs, MetricCommand,
-    MetricDailyUpsertArgs, MetricListArgs, OutputFormat, ReportRangeArgs, TableCommand,
+    MetricDailyUpsertArgs, MetricListArgs, OutputFormat, TableCommand,
 };
 use crate::config::RavenPaths;
 
@@ -61,7 +61,7 @@ fn is_mutation(command: &HealthCommand) -> bool {
         HealthCommand::Metric { command } => {
             !matches!(command, MetricCommand::List(_) | MetricCommand::Show(_))
         }
-        HealthCommand::Reports(_) | HealthCommand::Audit(_) | HealthCommand::Table { .. } => false,
+        HealthCommand::Audit(_) | HealthCommand::Table { .. } => false,
     }
 }
 
@@ -123,7 +123,6 @@ fn execute(service: &mut Service, command: HealthCommand) -> HealthResult<()> {
         HealthCommand::Bowel { command } => bowel(service, command),
         HealthCommand::Medication { command } => medication(service, command),
         HealthCommand::Metric { command } => metric(service, command),
-        HealthCommand::Reports(args) => reports(service, args),
         HealthCommand::Audit(args) => audit(service, args),
     }
 }
@@ -550,50 +549,6 @@ fn ensure_event_kind(event: &HealthEvent, kind: EventKind) -> HealthResult<()> {
     } else {
         validation("id", "does not identify the requested event type")
     }
-}
-
-fn reports(service: &Service, args: ReportRangeArgs) -> HealthResult<()> {
-    let parse = |value: &str, field| {
-        time::Date::parse(
-            value,
-            time::macros::format_description!("[year]-[month]-[day]"),
-        )
-        .map_err(|_| HealthError::Validation {
-            field,
-            message: "must be YYYY-MM-DD".to_string(),
-        })
-    };
-    let report = service.reports(health_engine::application::reports::HealthReportRange {
-        from: parse(&args.from, "from")?,
-        to: parse(&args.to, "to")?,
-    })?;
-    match args.format {
-        OutputFormat::Json => print_json(&report),
-        OutputFormat::Table => {
-            table_row!("SECTION", "CURRENT", "PREVIOUS");
-            table_row!(
-                "diet",
-                optional_display(report.diet_count.current),
-                optional_display(report.diet_count.previous)
-            );
-            table_row!(
-                "bowel",
-                optional_display(report.bowel.current_count),
-                optional_display(report.bowel.previous_count)
-            );
-            table_row!(
-                "medication",
-                optional_display(report.medication_count.current),
-                optional_display(report.medication_count.previous)
-            );
-            println!("{}", report.reaction_disclaimer);
-            Ok(())
-        }
-    }
-}
-
-fn optional_display<T: std::fmt::Display>(value: Option<T>) -> String {
-    value.map(|value| value.to_string()).unwrap_or_default()
 }
 
 fn audit(service: &Service, args: HealthAuditArgs) -> HealthResult<()> {

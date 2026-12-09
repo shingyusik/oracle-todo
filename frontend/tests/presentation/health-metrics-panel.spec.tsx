@@ -67,7 +67,6 @@ function panelController(entries: HealthEvent[] = [weight, sleep, event, calprot
     medicationStatus: "loaded", medicationError: null, medicationEntries: [],
     bowelStatus: "loaded", bowelError: null, bowelEntries: [],
     dietStatus: "loaded", dietError: null, dietEntries: [],
-    reportStatus: "idle", reportError: null, report: null, reportSelection: { preset: 30 },
   } satisfies HealthState;
   return {
     state, tableViewSaveError: null, tableViewConfirmation: null,
@@ -87,7 +86,6 @@ function panelController(entries: HealthEvent[] = [weight, sleep, event, calprot
     requestDeleteTableTab: vi.fn(), confirmTableViewAction: vi.fn(), cancelTableViewAction: vi.fn(),
     refresh: vi.fn(), refreshMetrics: vi.fn(), refreshMedication: vi.fn(), refreshBowel: vi.fn(),
     refreshDiet: vi.fn(),
-    runReports: vi.fn(), retryReports: vi.fn(),
     createDiet: vi.fn(), updateDiet: vi.fn(), archiveDiet: vi.fn(), createBowel: vi.fn(),
     updateBowel: vi.fn(), archiveBowel: vi.fn(), createMedication: vi.fn(), updateMedication: vi.fn(),
     archiveMedication: vi.fn(), upsertMetrics: vi.fn(), saveMetrics: vi.fn(),

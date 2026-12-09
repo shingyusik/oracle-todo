@@ -165,37 +165,26 @@ describe("workbench navigation", () => {
     });
   });
 
-  it("defines the approved domain leaves without overview tabs", () => {
+  it("defines the approved domain leaves without overview or reports tabs", () => {
     expect(workbenchNavigation.ledgerTabs.map((tab) => tab.label)).toEqual([
       "Transactions",
       "Accounts",
       "Categories",
-      "Reports",
     ]);
     expect(workbenchNavigation.healthTabs.map(({ id, label }) => [id, label])).toEqual([
       ["diet", "Diet"],
       ["bowel", "Bowel"],
       ["medication", "Medication"],
       ["health-metrics", "Health Metrics"],
-      ["reports", "Reports"],
     ]);
     expect([
       ...workbenchNavigation.ledgerTabs,
       ...workbenchNavigation.healthTabs,
     ]).not.toContainEqual(expect.objectContaining({ label: "Overview" }));
-  });
-
-  it("resolves Reports under Health while retaining Ledger Reports in Ledger context", () => {
-    expect(resolveSelection("reports")).toMatchObject({
-      mainTabId: "health",
-      leafTabId: "reports",
-      healthExpanded: true,
-    });
-    expect(resolveSelection("reports", resolveSelection("ledger"))).toMatchObject({
-      mainTabId: "ledger",
-      leafTabId: "reports",
-      ledgerExpanded: true,
-    });
+    expect([
+      ...workbenchNavigation.ledgerTabs,
+      ...workbenchNavigation.healthTabs,
+    ]).not.toContainEqual(expect.objectContaining({ label: "Reports" }));
   });
 
   it("defines workspace and planner as sibling todo tabs", () => {
