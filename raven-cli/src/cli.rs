@@ -63,6 +63,151 @@ pub enum Command {
         #[command(subcommand)]
         command: MaintenanceCommand,
     },
+    /// Linear -> Raven one-way sync.
+    Linear {
+        #[command(subcommand)]
+        command: LinearCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LinearCommand {
+    /// Manage the Linear OAuth client configuration.
+    Client {
+        #[command(subcommand)]
+        command: LinearClientCommand,
+    },
+    /// Connect a Linear workspace via loopback OAuth (PKCE).
+    Connect(LinearConnectArgs),
+    /// Show Linear connection, settings, last sync, and link counts.
+    Status(LinearFormatArgs),
+    /// List accessible Linear teams.
+    Teams(LinearFormatArgs),
+    /// List accessible Linear projects.
+    Projects(LinearProjectsArgs),
+    /// Update Linear sync settings; omitted options keep their current value.
+    Set(LinearSetArgs),
+    /// Run a Linear -> Raven sync pass.
+    Sync(LinearSyncArgs),
+    /// Disconnect Linear and remove the stored refresh token.
+    Disconnect(LinearDisconnectArgs),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LinearClientCommand {
+    /// Save the Linear OAuth client ID (and optional client secret from file).
+    Set {
+        #[arg(long)]
+        client_id: String,
+        #[arg(long)]
+        client_secret_file: Option<PathBuf>,
+    },
+    /// Show whether a Linear OAuth client is configured.
+    Show(LinearFormatArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct LinearFormatArgs {
+    #[arg(long, value_enum, default_value_t)]
+    pub format: OutputFormat,
+}
+
+#[derive(Debug, Args)]
+pub struct LinearConnectArgs {
+    /// Loopback port for the OAuth callback listener (0 = ephemeral).
+    #[arg(long, default_value_t = 0)]
+    pub port: u16,
+    /// Print the authorization URL without opening a browser.
+    #[arg(long)]
+    pub no_open: bool,
+    /// Maximum seconds to wait for Linear's redirect.
+    #[arg(long, default_value_t = 300, value_parser = clap::value_parser!(u64).range(1..=3600))]
+    pub timeout_secs: u64,
+}
+
+#[derive(Debug, Args)]
+pub struct LinearProjectsArgs {
+    /// Filter projects by Linear team key or ID.
+    #[arg(long)]
+    pub team: Option<String>,
+    #[arg(long, value_enum, default_value_t)]
+    pub format: OutputFormat,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum LinearAssigneeArg {
+    Me,
+    All,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum LinearTitleFormatArg {
+    #[value(name = "identifier-prefix")]
+    IdentifierPrefix,
+    #[value(name = "title-only")]
+    TitleOnly,
+}
+
+#[derive(Debug, Args)]
+#[command(group(
+    clap::ArgGroup::new("change")
+        .required(true)
+        .multiple(true)
+        .args([
+            "enabled",
+            "poll_interval_secs",
+            "teams",
+            "assignee",
+            "projects",
+            "include_backlog",
+            "include_triage",
+            "include_completed",
+            "sync_description",
+            "title_format",
+        ])
+))]
+pub struct LinearSetArgs {
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub enabled: Option<bool>,
+    #[arg(long)]
+    pub poll_interval_secs: Option<u64>,
+    /// Comma-separated Linear team IDs (empty string clears).
+    #[arg(long)]
+    pub teams: Option<String>,
+    #[arg(long, value_enum)]
+    pub assignee: Option<LinearAssigneeArg>,
+    /// Comma-separated Linear project IDs (empty string clears).
+    #[arg(long)]
+    pub projects: Option<String>,
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub include_backlog: Option<bool>,
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub include_triage: Option<bool>,
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub include_completed: Option<bool>,
+    #[arg(long, action = clap::ArgAction::Set)]
+    pub sync_description: Option<bool>,
+    #[arg(long, value_enum)]
+    pub title_format: Option<LinearTitleFormatArg>,
+}
+
+#[derive(Debug, Args)]
+pub struct LinearSyncArgs {
+    /// Plan only; do not write to Raven or advance cursors.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Override the mass-archive safety guard.
+    #[arg(long)]
+    pub allow_mass_archive: bool,
+    #[arg(long, value_enum, default_value_t)]
+    pub format: OutputFormat,
+}
+
+#[derive(Debug, Args)]
+pub struct LinearDisconnectArgs {
+    /// Also delete local Linear sync links and cursors.
+    #[arg(long)]
+    pub forget_links: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -1041,6 +1186,7 @@ impl Command {
             Self::Ui(_) => "ui",
             Self::Mcp(_) => "mcp",
             Self::Maintenance { .. } => "maintenance",
+            Self::Linear { .. } => "linear",
         }
     }
 
@@ -1057,7 +1203,8 @@ impl Command {
             | Self::Api
             | Self::Ui(_)
             | Self::Mcp(_)
-            | Self::Maintenance { .. } => "raven",
+            | Self::Maintenance { .. }
+            | Self::Linear { .. } => "raven",
         }
     }
 }

@@ -38,6 +38,15 @@ default home.
 │   ├── retention.json
 │   ├── retention-state.json
 │   └── retention.lock
+├── integrations/
+│   └── linear/
+│       ├── settings.json
+│       ├── state.json
+│       ├── token.json
+│       ├── oauth-client.json
+│       ├── sync.sqlite
+│       ├── sync.lock
+│       └── token.lock
 ├── backups/
 │   └── retention/
 │       └── <YYYYMMDDTHHMMSSZ>/
@@ -54,6 +63,8 @@ default home.
 - `media/health` — generated Health image files; never SQLite blobs.
 - `maintenance` — retention purge settings, last-run state, and run lock; see below.
 - `backups/retention` — pre-purge backups written by the retention purge; see below.
+- `integrations/linear` — Linear one-way sync settings, OAuth client and token, locks, and
+  sync links; see [below](#linear-integration).
 - `logs` — best-effort Raven CLI JSONL logs and rotated backups.
 - `retry.sqlite` — optional CLI request receipts, created by keyed creation commands.
   Preserve it when resuming requests after a backup restore; removing receipts removes
@@ -90,6 +101,34 @@ Purged records can be recovered only from these folders, so a deletion becomes
 unrecoverable after `backup_keep` (default `3`) further backup-producing runs. There is no
 restore command: stop Raven processes, then copy the needed database and photos back.
 
+## Linear integration
+
+[Linear one-way sync](../architecture/decisions/adr-0008-linear-sync.md) keeps its files in
+`$RAVEN_HOME/integrations/linear/`. The directory is `0700` and every file is `0600` on Unix.
+Reading status never creates the directory or any file; each file is written atomically when
+first needed, and private files are opened with `O_NOFOLLOW` and strict owner/permission checks
+(symlinks and group/other-readable files are rejected).
+
+| File | Contents |
+| --- | --- |
+| `settings.json` | `{"version":1,"enabled":false,"poll_interval_secs":300,"team_ids":[],"assignee_filter":"me","project_ids":[],"include_backlog":false,"include_triage":false,"include_completed_on_first_sync":false,"sync_description":true,"title_format":"identifier_prefix"}`. Missing means these defaults. Unknown fields, files over 16 KiB, or out-of-range values (`poll_interval_secs` `60..=3600`) are a storage error |
+| `state.json` | Connection state (`disconnected`, `connected`, `reauth_required`), viewer/workspace metadata, `first_sync_completed_at`, `reconcile_counter`, and the last sync summary (counts and error kind only; no titles or tokens; max 64 KiB) |
+| `token.json` | `{"version":1,"refresh_token":…,"scopes":["read"],"obtained_at":…}`. Raven refuses to read it when it is a symlink, owned by another user, or group-/other-readable. The short-lived access token is kept in memory only and never written to disk |
+| `oauth-client.json` | `{"client_id":"…"}` (plus optional `"client_secret":"…"` for confidential apps), stored by `raven linear client set`. `RAVEN_LINEAR_OAUTH_CLIENT_FILE`, when set and non-empty, is read instead |
+| `sync.sqlite` | `cursors` (per-scope incremental sync cursors), `links` (Linear project/issue ↔ Raven item, state `active\|out_of_scope\|orphaned\|error`, `base_hashes`, `synced_labels`), `pending_inbound` (retry queue, max 5 attempts). Own `user_version` (`1`); read paths tolerate its absence |
+| `sync.lock` | Advisory exclusive OS lock held for a whole sync pass, shared by `raven ui`, `raven api`, and the CLI |
+| `token.lock` | Advisory exclusive OS lock serializing refresh-token reads and rotation across processes |
+
+`token.json` and `oauth-client.json` are secrets. Do not copy them into evidence, logs, or
+shared backups. Revoke the grant in Linear (or run `raven linear disconnect`) if `token.json`
+leaks.
+
+`raven linear disconnect` revokes the grant (best effort), deletes `token.json`, and keeps
+settings and links so reconnecting resumes; `--forget-links` also deletes `sync.sqlite`.
+Deleting the whole `integrations/linear/` directory resets the integration to "not configured"
+without touching ToDo data. Linear sync never writes outside this directory except through the
+ToDo service.
+
 ## Safety
 
 The live home is canonical. Never aim destructive tests, import trials, schema experiments,
@@ -115,6 +154,9 @@ snapshot contains:
 - `media/health`
 - `retry.sqlite` when keyed CLI requests must retain their replay history
 
-Logs, `maintenance/`, and the npm release cache are operational artifacts, not canonical
-records. `backups/retention/` holds the only copies of purged records; keep it if you may
-need them.
+Logs, `maintenance/`, `integrations/`, and the npm release cache are operational artifacts,
+not canonical records. Retention backups never include `integrations/`, so OAuth tokens and
+client secrets are not copied into `backups/retention/`. Restoring `todo.sqlite` from an older
+backup while `sync.sqlite` is kept can make sync treat restored or missing items differently;
+disconnect with `--forget-links` first if in doubt. `backups/retention/` holds the only copies
+of purged records; keep it if you may need them.

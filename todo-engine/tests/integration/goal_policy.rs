@@ -317,6 +317,7 @@ fn link_task_to_non_goal_parent_is_rejected() {
             actor: Actor::User,
             note: None,
             tags: Vec::new(),
+            external_source: None,
         })
         .unwrap();
     let task = service

@@ -780,6 +780,157 @@ A manual run ignores the schedule, `enabled`, and `RAVEN_RETENTION`.
 | `403` | `forbidden` | Missing or mismatched `Origin` or `X-Raven-Maintenance` |
 | `409` | `retention_in_progress` | Another run holds `maintenance/retention.lock` |
 
+## Linear integration
+
+These routes control [Linear one-way sync](../architecture/decisions/adr-0008-linear-sync.md).
+Base path: `/api/v1/integrations/linear`. They exist on the `raven ui` listener (session
+cookie) and on standalone `raven api` (bearer token), except the connect and callback routes,
+which are UI-only. **They are never exposed via MCP.** All responses carry
+`Cache-Control: no-store`. Error bodies never contain Linear URLs, response bodies, tokens,
+authorization codes, `state` values, client secrets, issue/project titles, or email addresses.
+
+| Method | Route | Behavior |
+| --- | --- | --- |
+| `GET` | `/api/v1/integrations/linear` | Status, workspace account, settings, schedule, and last sync |
+| `PUT` | `/api/v1/integrations/linear` | Update settings; returns the status document |
+| `GET` | `/api/v1/integrations/linear/workspace` | Accessible Linear teams and projects for scope selection |
+| `GET` | `/api/v1/integrations/linear/preview` | Read-only counts of what the next sync would do |
+| `POST` | `/api/v1/integrations/linear/sync` | Sync now (also confirms the first sync) |
+| `POST` | `/api/v1/integrations/linear/disconnect` | Revoke the grant and delete `token.json` |
+| `POST` | `/api/v1/integrations/linear/connect` | UI only: start OAuth (PKCE + `state`) |
+| `POST` | `/api/v1/integrations/linear/connect/complete` | UI only: finish OAuth from a pasted redirect URL |
+| `GET` | `/__raven/linear/callback` | UI only, unauthenticated: OAuth loopback redirect target |
+
+`GET /api/v1/integrations/linear`:
+
+```json
+{
+  "configured": true,
+  "connection": "connected",
+  "account": {
+    "workspace_name": "Acme",
+    "workspace_url_key": "acme",
+    "viewer_name": "Ada",
+    "viewer_email": null
+  },
+  "settings": {
+    "enabled": true,
+    "poll_interval_secs": 300,
+    "team_ids": ["team-uuid-1"],
+    "assignee_filter": "me",
+    "project_ids": [],
+    "include_backlog": false,
+    "include_triage": false,
+    "include_completed_on_first_sync": false,
+    "sync_description": true,
+    "title_format": "identifier_prefix"
+  },
+  "env_override": null,
+  "schedule": {"scheduler_active": true, "next_run_at": "2026-12-09T06:05:00Z"},
+  "first_sync_pending": false,
+  "last_sync": {
+    "run_id": "3f0c2a8e-5b1d-4c7a-9e2f-6a1b0c9d8e7f",
+    "trigger": "scheduled",
+    "started_at": "2026-12-09T06:00:00Z",
+    "finished_at": "2026-12-09T06:00:02Z",
+    "outcome": "ok",
+    "counts": {
+      "projects_create": 1, "projects_update": 0, "projects_complete": 0, "projects_archive": 0,
+      "tasks_create": 3, "tasks_update": 2, "tasks_complete": 1, "tasks_archive": 0,
+      "failed": 0
+    },
+    "error_kind": null,
+    "error_message": null
+  },
+  "links": {"projects": 4, "tasks": 19, "error": 0}
+}
+```
+
+- `configured` is true when a valid OAuth client is available (`oauth-client.json` or
+  `RAVEN_LINEAR_OAUTH_CLIENT_FILE`). `connection` is `disconnected`, `connected`, or
+  `reauth_required` (Linear rejected the refresh token; reconnect). `account` is `null` when
+  disconnected.
+- `settings` mirrors `settings.json`: `poll_interval_secs` (`60..=3600`, default `300`),
+  `team_ids`, `assignee_filter` (`"me"` or `"all"`), `project_ids` (empty means all projects in
+  selected teams), `include_backlog`, `include_triage`, `include_completed_on_first_sync`,
+  `sync_description`, and `title_format` (`"identifier_prefix"` for `[SHI-123] title`, or
+  plain title mode).
+- `env_override` is `"disabled"` when the process started with `RAVEN_LINEAR=off`, otherwise
+  `null`. `first_sync_pending` is true while connected and before the first confirmed sync
+  completes.
+- Reading status never creates `integrations/linear/` or `sync.sqlite`.
+
+`PUT /api/v1/integrations/linear` accepts a partial settings JSON body (any subset of the
+fields in `settings` above), validates and saves `settings.json`, and returns the updated
+status document.
+
+`GET /api/v1/integrations/linear/workspace` returns `{"teams":[{"id","key","name"}],"projects":[{"id","name","state","team_ids"}]}`
+for the connected Linear account.
+
+`GET /api/v1/integrations/linear/preview` writes nothing to Raven or Linear (no sync lock and
+no `sync.sqlite` created) and returns
+`{"first_sync":true,"guard_tripped":false,"projects_create":…,"projects_update":…,"projects_complete":…,"projects_archive":…,"tasks_create":…,"tasks_update":…,"tasks_complete":…,"tasks_archive":…}`.
+`guard_tripped` indicates whether the mass-archive guard would hold archives back.
+
+`POST /api/v1/integrations/linear/sync` accepts
+`{"dry_run":false,"allow_mass_archive":false}` (both optional; an empty body equals `{}`) and
+returns the sync report (`dry_run`, `guard_tripped`, `outcome`, per-entity counts, `failed`,
+`error_kind`, `error_message`, and `last_sync`). A dry run writes nothing and is not recorded.
+Manual sync ignores `enabled`, `poll_interval_secs`, and `RAVEN_LINEAR=off`. When
+`first_sync_pending` is true, a non-dry run confirms the first sync. Set
+`allow_mass_archive: true` only after verifying why a previous pass reported `guard_tripped`.
+
+`POST /api/v1/integrations/linear/disconnect` accepts `{"forget_links":false}` and returns the
+status document. It revokes the Linear token (best effort), deletes `token.json`, and keeps
+settings and links; `forget_links: true` also deletes `sync.sqlite` and makes the first sync
+pending again. Linear projects and issues are never modified or deleted.
+
+### Connecting Linear (UI only)
+
+`POST /api/v1/integrations/linear/connect` returns
+`{"authorization_url":"https://linear.app/oauth/authorize?…","expires_at":"…"}`. The URL uses
+PKCE (S256), `scope=read`, `prompt=consent`, and a single-use `state` valid for 10 minutes
+(kept in memory of that `raven ui` process). It redirects to
+`http://127.0.0.1:<UI port>/__raven/linear/callback` (`3001` for the default service). The
+callback needs no session cookie (the `state` authenticates it), exchanges the code for a
+refresh token stored in `token.json`, and responds with `303 See Other` (`Cache-Control: no-store`,
+`Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'`) redirecting to
+`/?linear=connected` or `/?linear=error`.
+
+From another device (for example through Cloudflare Access), complete consent in Linear, copy
+the full address of the loopback page that fails to load, and send it to
+`POST /api/v1/integrations/linear/connect/complete` as
+`{"redirect_url":"http://127.0.0.1:3001/__raven/linear/callback?..."}`. An unknown, expired, or
+reused `state` returns `400 validation_error` on `state`; consent denial or missing `code`
+returns `400 validation_error` on `code`.
+
+### Linear request guard and errors
+
+Every `POST` and `PUT` under `/api/v1/integrations/linear` requires exactly one `Origin` header
+and `X-Raven-Integration: 1`, with the same Origin rules as the
+[maintenance run](#maintenance-retention): the served UI origin (local or
+`RAVEN_UI_PUBLIC_ORIGIN`) plus the session cookie on `raven ui`, and `http://<Host>` on bearer
+`raven api`:
+
+```bash
+curl -X POST -H "Authorization: Bearer $RAVEN_API_TOKEN" \
+  -H 'Origin: http://127.0.0.1:3002' -H 'X-Raven-Integration: 1' \
+  -H 'Content-Type: application/json' -d '{"dry_run":true}' \
+  http://127.0.0.1:3002/api/v1/integrations/linear/sync
+```
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `400` | `validation_error` | Invalid body or field |
+| `403` | `forbidden` | Missing or mismatched `Origin` or `X-Raven-Integration` |
+| `409` | `linear_not_configured` | No OAuth client; run `raven linear client set` |
+| `409` | `linear_not_connected` | No Linear account connected |
+| `409` | `linear_reauth_required` | Linear rejected the refresh token; reconnect |
+| `409` | `linear_no_teams_selected` | Select at least one team before syncing |
+| `409` | `linear_sync_in_progress` | Another sync holds `sync.lock`; retry later |
+| `502` | `upstream_unavailable` | Linear could not be reached or returned an error |
+| `500` | `internal_error` | Unreadable integration settings, state, or store, or no ToDo store |
+
 ## UI static boundary
 
 `raven ui` serves the startup snapshot of the static artifact. `/api`, `/__raven`, and

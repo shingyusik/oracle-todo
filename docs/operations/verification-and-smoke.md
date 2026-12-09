@@ -243,6 +243,86 @@ Keep cookie jars and captured headers in a permission-restricted temporary direc
 session values before saving evidence, and do not copy real Access JWTs or assertions into shell
 history, command output, or test logs.
 
+## Linear verification (mock server vs live account)
+
+Always separate **mock-server verification** (automated, repeatable, safe for CI and local dev)
+from **live-account smoke** (manual, explicit user-approved check against a real Linear
+workspace). Never call real Linear from unit/integration tests, CI, or throwaway dev servers.
+
+### 1. Mock-server verification (loopback fake)
+
+Run the unit/integration tests for Linear OAuth, GraphQL client, storage, sync engine, API, and
+UI dialog:
+
+```bash
+cargo test -p raven-api linear -- --test-threads=2
+npm --prefix frontend test -- tests/domain/linear-api.spec.ts tests/presentation/linear-dialog.spec.tsx
+```
+
+For an end-to-end mock smoke, run a loopback fake Linear server and point Raven at it via the
+test-only `RAVEN_LINEAR_API_URL`. Only plain-`http` loopback URLs (`127.0.0.1`, `localhost`,
+`[::1]`) without credentials, query, or fragment are honored; any other value is ignored and
+real Linear is used. The fake must serve:
+
+- `<base>/graphql` — Linear GraphQL queries (`viewer`, `teams`, `projects`, `issues`);
+- `<base>/oauth/token` — authorization-code exchange and refresh-token rotation;
+- `<base>/oauth/revoke` — token revocation.
+
+The browser authorize URL (`https://linear.app/oauth/authorize`) is not overridden and must not
+be opened during mock verification. Complete the connection by calling the loopback callback
+directly with the `state` and `redirect_uri` extracted from the authorization URL plus a fake
+code accepted by `<base>/oauth/token`.
+
+Verify against the mock server in a temporary `$smoke_home`:
+
+- `status` on a fresh home creates no `integrations/linear/` directory or files;
+- `integrations/linear/` is `0700` and all files (`settings.json`, `state.json`, `token.json`,
+  `oauth-client.json`, `sync.sqlite`, `sync.lock`, `token.lock`) are `0600`; symlinks and
+  group-/other-readable `token.json` are rejected;
+- `token.lock` serializes concurrent refresh-token rotations without losing the rotated token;
+- `preview` / `sync --dry-run` writes nothing and creates no `sync.sqlite`;
+- first `sync` imports only active projects and issues matching `team_ids` and
+  `assignee_filter = "me"` (default `[SHI-123] title`), linking tasks under synced projects;
+- second `sync` with no upstream changes is a no-op; local edits to unchanged fields and
+  user-added Raven tags are preserved;
+- moving an issue out of scope (reassigned, canceled, archived, or team deselected) archives
+  the active Raven item (`out_of_scope`), while already-completed Raven items stay untouched;
+- removing more than `max(10, 20% of active links)` trips `guard_tripped` with zero archives
+  applied until `sync --allow-mass-archive`;
+- deleting a linked Raven item (simulating retention purge) marks its link `orphaned` on the
+  next sync without recreating it;
+- `invalid_grant` from `<base>/oauth/token` transitions `connection` to `reauth_required`;
+- two concurrent `sync` runs return `linear_sync_in_progress` for one of them;
+- `RAVEN_LINEAR=off` sets `env_override: "disabled"` and disables the scheduler while manual
+  `sync` still works;
+- `POST`/`PUT` without matching `Origin` and `X-Raven-Integration: 1` return `403 forbidden`,
+  all Linear responses carry `Cache-Control: no-store`, and MCP exposes zero Linear tools;
+- JSONL logs and error output contain no tokens, codes, `state`, client secrets, issue/project
+  titles, fake URLs, or response bodies.
+
+For the UI mock flow, start `raven ui` on a non-production smoke port (never port `3001`) with
+`RAVEN_LINEAR_API_URL`, open **Linear** from the sidebar, and walk through not configured →
+connect (`/?linear=connected`, reused `state` → `400` / `/?linear=error`) → select team/scope →
+preview → **Start syncing** → **Sync now** → disconnect.
+
+### 2. Live-account smoke checklist (manual, real Linear)
+
+Only run live-account verification with an isolated temporary `$smoke_home` and a dedicated
+non-production port (never aim a smoke run at the live home or live port `3001`):
+
+1. Register a real personal Linear OAuth app (`read` scope only) with callback
+   `http://127.0.0.1:<smoke_port>/__raven/linear/callback` and configure `oauth-client.json` in
+   `$smoke_home`.
+2. Connect via the UI sidebar (**Linear → Connect**) and confirm `/?linear=connected` returns
+   to the dialog with the expected workspace name and viewer name.
+3. Verify `teams` and `projects` load real workspace data, select a small test team/project,
+   and run **Preview** (`sync --dry-run`) to confirm expected counts before writing.
+4. Run **Start syncing** and confirm synced Projects and `[KEY-N] Title` Tasks appear in Raven
+   ToDo with no mutations in Linear.
+5. Run **Sync now** a second time and verify idempotency (zero duplicate items).
+6. Run **Disconnect** (`raven linear disconnect`), verify `token.json` is deleted, confirm no
+   secrets appear in `$smoke_home/logs/raven.log.jsonl`, and remove `$smoke_home`.
+
 ## Log checks
 
 - stdout contains only command results.

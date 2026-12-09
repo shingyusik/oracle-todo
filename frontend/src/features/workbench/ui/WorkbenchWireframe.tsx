@@ -1,12 +1,17 @@
-import { IconDatabase } from "@tabler/icons-react";
+import { IconDatabase, IconSubtask } from "@tabler/icons-react";
 import React from "react";
 
 import { workbenchCopy } from "@/design/copy";
 import { workbenchLayout } from "@/design/layout";
+import {
+  useLinearRedirect,
+  type LinearRedirectResult,
+} from "@/features/workbench/hooks/useLinear";
 import type {
   TableViewTarget,
   WorkbenchController,
 } from "@/features/workbench/model/workbench-model";
+import { LinearDialog } from "@/features/workbench/ui/LinearDialog";
 import { MainPanel } from "@/features/workbench/ui/MainPanel";
 import {
   TableViewTabConfirmationDialog,
@@ -32,7 +37,18 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
   const [retentionOpen, setRetentionOpen] = React.useState(false);
   const retentionButtonRef = React.useRef<HTMLButtonElement>(null);
   const retentionReturnFocusRef = React.useRef<HTMLElement | null>(null);
+  const [linear, setLinear] = React.useState<{
+    redirectResult: LinearRedirectResult | null;
+  } | null>(null);
+  const linearButtonRef = React.useRef<HTMLButtonElement>(null);
+  const linearReturnFocusRef = React.useRef<HTMLElement | null>(null);
   useModalIsolation(navigationRef, mobile && navigationOpen, "shell");
+  useLinearRedirect((redirectResult) => {
+    linearReturnFocusRef.current = mobile
+      ? navigationToggleRef.current
+      : linearButtonRef.current;
+    setLinear({ redirectResult });
+  });
   const confirmationAdapter: TableViewTabConfirmationDialogAdapter<TableViewTarget> = {
     confirmation: controller.tableViewTabConfirmation,
     confirm: controller.confirmTableViewTabAction,
@@ -66,6 +82,14 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
       : retentionButtonRef.current;
     if (mobile) closeNavigation(false);
     setRetentionOpen(true);
+  }
+
+  function openLinear() {
+    linearReturnFocusRef.current = mobile
+      ? navigationToggleRef.current
+      : linearButtonRef.current;
+    if (mobile) closeNavigation(false);
+    setLinear({ redirectResult: null });
   }
 
   function handleNavigationKeyDown(event: React.KeyboardEvent<HTMLElement>) {
@@ -162,6 +186,15 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
             <IconDatabase size={14} aria-hidden="true" />
             Data retention
           </button>
+          <button
+            ref={linearButtonRef}
+            type="button"
+            className="sidebar-footer-item"
+            onClick={openLinear}
+          >
+            <IconSubtask size={14} aria-hidden="true" />
+            Linear
+          </button>
           <SidebarVersion />
         </div>
       </aside>
@@ -170,6 +203,20 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
         <RetentionSettingsDialog
           returnFocusRef={retentionReturnFocusRef}
           onClose={() => setRetentionOpen(false)}
+        />
+      ) : null}
+      {linear ? (
+        <LinearDialog
+          returnFocusRef={linearReturnFocusRef}
+          redirectResult={linear.redirectResult}
+          onSynced={() => {
+            if (controller.refreshTodoData) {
+              void controller.refreshTodoData();
+            } else {
+              controller.reloadDashboard();
+            }
+          }}
+          onClose={() => setLinear(null)}
         />
       ) : null}
       <TableViewTabConfirmationDialog adapter={confirmationAdapter} />

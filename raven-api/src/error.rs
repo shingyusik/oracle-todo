@@ -33,9 +33,16 @@ enum ErrorKind {
     Forbidden,
     UpdateInProgress,
     RetentionInProgress,
+    Linear {
+        code: &'static str,
+        message: &'static str,
+    },
+    UpstreamUnavailable,
     UpdateNotAvailable,
     UpdateUnsupported,
-    Validation { field: Option<&'static str> },
+    Validation {
+        field: Option<&'static str>,
+    },
     PayloadTooLarge,
     UriTooLong,
     HeaderTooLarge,
@@ -44,7 +51,9 @@ enum ErrorKind {
     Busy,
     NotFound,
     Internal,
-    CleanupPending { record_id: String },
+    CleanupPending {
+        record_id: String,
+    },
 }
 
 #[derive(Debug)]
@@ -74,6 +83,20 @@ impl ApiError {
     pub(crate) fn retention_in_progress() -> Self {
         Self {
             kind: ErrorKind::RetentionInProgress,
+        }
+    }
+
+    /// 409 `linear_*` state conflicts.
+    pub(crate) fn linear(code: &'static str, message: &'static str) -> Self {
+        Self {
+            kind: ErrorKind::Linear { code, message },
+        }
+    }
+
+    /// 502: an upstream service failed or was unreachable.
+    pub fn upstream_unavailable() -> Self {
+        Self {
+            kind: ErrorKind::UpstreamUnavailable,
         }
     }
 
@@ -171,6 +194,18 @@ impl IntoResponse for ApiError {
                 "A retention run is already in progress.",
                 Map::new(),
             ),
+            ErrorKind::Linear { code, message } => {
+                (StatusCode::CONFLICT, code, message, Map::new())
+            }
+            ErrorKind::UpstreamUnavailable => {
+                retryable = Some(true);
+                (
+                    StatusCode::BAD_GATEWAY,
+                    "upstream_unavailable",
+                    "The upstream service is unavailable.",
+                    Map::new(),
+                )
+            }
             ErrorKind::UpdateNotAvailable => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "update_not_available",

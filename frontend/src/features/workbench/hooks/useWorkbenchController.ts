@@ -1634,6 +1634,13 @@ export function useWorkbenchController(): WorkbenchController {
     },
     navigateDashboard,
     reloadDashboard: () => setDashboardReload((value) => value + 1),
+    refreshTodoData: async () => {
+      const reloadReferences = todoReferenceLoaded.current
+        || selectionStateRef.current.leafTabId === "dashboard";
+      await reloadInitializedTodoTables();
+      if (reloadReferences) await ensureTodoReferenceData();
+      setDashboardReload((value) => value + 1);
+    },
     toggleWorkspaceExpansion: () =>
       setSelection((currentSelection) =>
         toggleWorkspaceExpansion(currentSelection),

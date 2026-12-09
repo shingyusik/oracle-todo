@@ -197,6 +197,107 @@ verification evidence.
 Remote AI access uses a separate loopback `raven mcp` listener and Cloudflare Access application.
 See [remote MCP](mcp-reference.md) for startup, Tunnel routing and client authentication.
 
+## Linear Integration Setup
+
+Raven supports **one-way sync** from Linear Projects and Issues into Raven Projects and Tasks
+([ADR-0008](../architecture/decisions/adr-0008-linear-sync.md)). Raven requests only Linear's
+`read` OAuth scope and never writes back to Linear. You create a personal OAuth application in
+Linear once (takes about five minutes).
+
+### 1. Create an OAuth Application in Linear
+
+1. Open Linear and go to **Settings → API → OAuth Applications → New OAuth Application**.
+2. Fill in the application fields:
+   - **Application name**: `Raven` (any name works).
+   - **Developer name** / **Developer URL**: your name and personal URL (or `http://127.0.0.1:3001`).
+   - **Callback URLs**: add
+
+     ```text
+     http://127.0.0.1:3001/__raven/linear/callback
+     ```
+
+     The port must match your `raven ui` listener port (`3001` for the default service). If you
+     run `raven ui --port <PORT>`, register `http://127.0.0.1:<PORT>/__raven/linear/callback`
+     (and if you also use `raven linear connect` from the CLI, note whether your OAuth app
+     allows the CLI's loopback callback port or use the UI connect flow on port `3001`).
+   - **Public** (PKCE): enable if creating a public PKCE app (no client secret needed), or leave
+     as a confidential app if you want to supply a client secret.
+3. Click **Create** and copy the **Client ID** (and **Client Secret**, if using a confidential
+   app). Do not commit the client secret or paste it into logs or chats.
+
+### 2. Register the client in Raven
+
+On the Mac that runs Raven, register the OAuth client:
+
+```bash
+# Public PKCE client (no secret)
+raven linear client set --client-id <CLIENT_ID>
+
+# Confidential client (secret stored in a temporary 0600 file, then deleted)
+printf '%s' '<CLIENT_SECRET>' > /tmp/linear-secret.txt
+chmod 600 /tmp/linear-secret.txt
+raven linear client set --client-id <CLIENT_ID> --client-secret-file /tmp/linear-secret.txt
+rm /tmp/linear-secret.txt
+```
+
+Raven stores only `client_id` (and optional `client_secret`) in
+`$RAVEN_HOME/integrations/linear/oauth-client.json` (`0600`). Alternatively, point
+`RAVEN_LINEAR_OAUTH_CLIENT_FILE` at an owner-only (`0600`) JSON file containing
+`{"client_id":"...","client_secret":"..."}` and skip `client set`.
+
+### 3. Connect, choose scope, preview, and start syncing
+
+Connect from the Mac running Raven so Linear can redirect to `http://127.0.0.1`:
+
+- **UI**: open Raven at `http://127.0.0.1:3001`, click **Linear** in the sidebar, and click
+  **Connect**. Approve the read-only (`read`) prompt in Linear; the browser returns to Raven
+  with the Linear dialog open.
+- **CLI**: run `raven linear connect` (opens your browser and waits for the loopback callback).
+
+On another device (for example through the Cloudflare Access origin), the dialog provides a
+**Redirect URL** fallback: complete consent in Linear, copy the full address of the page that
+fails to load (starting with `http://127.0.0.1:3001/__raven/linear/callback?...`), and paste it
+into the dialog.
+
+Next, in the Linear dialog (or via `raven linear` CLI):
+
+1. **Select teams and scope**: pick at least one Linear team (`raven linear teams`,
+   `raven linear set --teams <ID,...>`). Optionally narrow to specific projects
+   (`raven linear projects`, `--projects <ID,...>`), switch assignee filter between `me`
+   (default) and `all`, or include backlog/triage issues.
+2. **Preview**: inspect the read-only first-sync preview counts (`raven linear sync --dry-run`)
+   to verify how many Projects and Tasks will be created. Nothing is written yet.
+3. **Start syncing**: click **Start syncing** (or run `raven linear sync`) to perform the first
+   sync, then enable automatic polling (default every 5 minutes, `60-3600` seconds) while
+   `raven ui` or `raven api` is running. **Sync now** triggers an immediate pass at any time.
+
+### Troubleshooting
+
+- **Callback URL mismatch**: Linear rejects the authorization request if the redirect URI does
+  not exactly match an entry in **Callback URLs**. Verify the host (`127.0.0.1`, not
+  `localhost`), port (matching `raven ui --port`, default `3001`), and path
+  (`/__raven/linear/callback`).
+- **`reauth_required` (Sync stopped / Reconnect Linear)**: Linear rejected the refresh token
+  (for example because the grant was revoked in Linear, expired, or rotated by another copy of
+  the token file). Click **Reconnect Linear** in the dialog or run `raven linear connect`.
+  Reconnecting preserves your scope settings and existing links so syncing resumes where it
+  left off.
+- **`RAVEN_LINEAR=off`**: disables only the automatic background scheduler in `raven ui` and
+  `raven api` (status reports `env_override: "disabled"` and `scheduler_active: false`).
+  Manual syncs via **Sync now**, `POST /api/v1/integrations/linear/sync`, and
+  `raven linear sync` still work.
+- **`guard_tripped` (mass-archive guard)**: if a sync pass would archive more than
+  `max(10, 20% of active links)` Raven items (for example after removing a team or changing
+  filters), Raven holds back all archives and stops with `guard_tripped`. Check your team,
+  project, and assignee filters first; if the bulk archive is intentional, confirm in the UI or
+  run `raven linear sync --allow-mass-archive`.
+
+| Variable | Purpose |
+| --- | --- |
+| `RAVEN_LINEAR=off` | Disables only the automatic sync scheduler in `raven ui`/`raven api`; manual sync still works |
+| `RAVEN_LINEAR_OAUTH_CLIENT_FILE` | Path to an owner-only (`0600`) OAuth client JSON file used instead of `integrations/linear/oauth-client.json` |
+| `RAVEN_LINEAR_API_URL` | Tests only. Replaces Linear's GraphQL, token, and revoke endpoints with a plain-`http` loopback fake (`<base>/graphql`, `<base>/oauth/token`, `<base>/oauth/revoke`); other values are ignored. Never set it in a live environment |
+
 ## ToDo import
 
 ```bash

@@ -1,6 +1,8 @@
 use super::TodoService;
 use crate::application::error::{TodoError, TodoResult};
-use crate::domain::{Actor, Horizon, ItemStatus, ItemType, TodoItem};
+use crate::domain::{
+    Actor, EXTERNAL_SOURCE_KEY, ExternalSource, Horizon, ItemStatus, ItemType, TodoItem,
+};
 
 #[derive(Default)]
 pub struct CreateArea {
@@ -22,6 +24,8 @@ pub struct ProposeTask {
     pub description: Option<String>,
     pub note: Option<String>,
     pub tags: Vec<String>,
+    /// Stored as `metadata.external_source`; postpone follow-ups keep it.
+    pub external_source: Option<ExternalSource>,
 }
 
 impl Default for ProposeTask {
@@ -37,6 +41,7 @@ impl Default for ProposeTask {
             description: None,
             note: None,
             tags: Vec::new(),
+            external_source: None,
         }
     }
 }
@@ -50,6 +55,8 @@ pub struct ProposeProject {
     pub actor: Actor,
     pub note: Option<String>,
     pub tags: Vec<String>,
+    /// Stored as `metadata.external_source`.
+    pub external_source: Option<ExternalSource>,
 }
 
 impl Default for ProposeProject {
@@ -63,6 +70,7 @@ impl Default for ProposeProject {
             actor: Actor::Agent,
             note: None,
             tags: Vec::new(),
+            external_source: None,
         }
     }
 }
@@ -137,6 +145,8 @@ pub struct ProposeEvent {
     pub commitment_type: String,
     pub note: Option<String>,
     pub tags: Vec<String>,
+    /// Stored as `metadata.external_source`; postpone follow-ups keep it.
+    pub external_source: Option<ExternalSource>,
 }
 
 impl Default for ProposeEvent {
@@ -155,8 +165,24 @@ impl Default for ProposeEvent {
             commitment_type: "appointment".to_string(),
             note: None,
             tags: Vec::new(),
+            external_source: None,
         }
     }
+}
+
+const MAX_EXTERNAL_SOURCE_FIELD_CHARS: usize = 1024;
+
+fn external_source_value(source: ExternalSource) -> TodoResult<serde_json::Value> {
+    let valid = |value: &str| {
+        !value.trim().is_empty() && value.chars().count() <= MAX_EXTERNAL_SOURCE_FIELD_CHARS
+    };
+    if !valid(&source.system) || !valid(&source.id) {
+        return Err(TodoError::Validation(
+            "external_source requires a non-empty system and id".to_string(),
+        ));
+    }
+    serde_json::to_value(source)
+        .map_err(|error| TodoError::Internal(format!("failed to encode external_source: {error}")))
 }
 
 impl TodoService {
@@ -183,6 +209,16 @@ impl TodoService {
         title: impl Into<String>,
         request: ProposeTask,
     ) -> TodoResult<TodoItem> {
+        self.propose_task_with_reason(title, request, None)
+    }
+
+    /// [`Self::propose_task`] with an audit-history `reason`.
+    pub fn propose_task_with_reason(
+        &mut self,
+        title: impl Into<String>,
+        request: ProposeTask,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         super::policy::priority(request.priority)?;
         super::policy::deprecated(request.description.as_deref(), None)?;
         let area_id = self.find_area(request.area)?;
@@ -190,6 +226,10 @@ impl TodoService {
         super::policy::deprecated(None, request.routine_id.as_deref())?;
         super::policy::date(request.due.as_deref(), "due", false)?;
         super::policy::date(request.scheduled.as_deref(), "scheduled", false)?;
+        let external_source = request
+            .external_source
+            .map(external_source_value)
+            .transpose()?;
         let now = self.next_now();
         let mut item = TodoItem::new_task(self.next_id("task"), title, request.actor, now);
         item.area_id = area_id;
@@ -200,10 +240,23 @@ impl TodoService {
         item.priority = request.priority;
         item.note = request.note;
         item.tags = super::normalize_tags(request.tags);
-        self.store_item_and_event(item.proposed_by, "propose_task", None, item, None)
+        if let Some(external_source) = external_source {
+            item.metadata
+                .insert(EXTERNAL_SOURCE_KEY.to_string(), external_source);
+        }
+        self.store_item_and_event(item.proposed_by, "propose_task", None, item, reason)
     }
 
     pub fn propose_project(&mut self, request: ProposeProject) -> TodoResult<TodoItem> {
+        self.propose_project_with_reason(request, None)
+    }
+
+    /// [`Self::propose_project`] with an audit-history `reason`.
+    pub fn propose_project_with_reason(
+        &mut self,
+        request: ProposeProject,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         super::policy::date(request.due.as_deref(), "due", false)?;
         let definition_of_done = request
             .definition_of_done
@@ -211,6 +264,10 @@ impl TodoService {
             .filter(|value| !value.is_empty())
             .ok_or_else(|| TodoError::Policy("Project requires definition_of_done".to_owned()))?;
         let area_id = self.find_area(request.area)?;
+        let external_source = request
+            .external_source
+            .map(external_source_value)
+            .transpose()?;
         let now = self.next_now();
         let mut item = TodoItem::new(
             self.next_id("project"),
@@ -225,7 +282,11 @@ impl TodoService {
         item.due = request.due;
         item.note = request.note;
         item.tags = super::normalize_tags(request.tags);
-        self.store_item_and_event(item.proposed_by, "propose_project", None, item, None)
+        if let Some(external_source) = external_source {
+            item.metadata
+                .insert(EXTERNAL_SOURCE_KEY.to_string(), external_source);
+        }
+        self.store_item_and_event(item.proposed_by, "propose_project", None, item, reason)
     }
 
     pub fn propose_goal(&mut self, request: ProposeGoal) -> TodoResult<TodoItem> {
@@ -293,6 +354,15 @@ impl TodoService {
     }
 
     pub fn propose_event(&mut self, request: ProposeEvent) -> TodoResult<TodoItem> {
+        self.propose_event_with_reason(request, None)
+    }
+
+    /// [`Self::propose_event`] with an audit-history `reason`.
+    pub fn propose_event_with_reason(
+        &mut self,
+        request: ProposeEvent,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         let scheduled = request
             .scheduled
             .map(|value| value.trim().to_string())
@@ -304,6 +374,10 @@ impl TodoService {
         let project_id = self.ensure_relation(request.project_id, ItemType::Project, "Project")?;
         super::policy::date(Some(&scheduled), "scheduled", true)?;
         super::policy::date(request.due.as_deref(), "due", false)?;
+        let external_source = request
+            .external_source
+            .map(external_source_value)
+            .transpose()?;
         let now = self.next_now();
         let mut item = TodoItem::new(
             self.next_id("evt"),
@@ -343,6 +417,10 @@ impl TodoService {
                 ),
             );
         }
-        self.store_item_and_event(item.proposed_by, "propose_event", None, item, None)
+        if let Some(external_source) = external_source {
+            item.metadata
+                .insert(EXTERNAL_SOURCE_KEY.to_string(), external_source);
+        }
+        self.store_item_and_event(item.proposed_by, "propose_event", None, item, reason)
     }
 }

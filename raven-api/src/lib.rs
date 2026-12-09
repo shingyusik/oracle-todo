@@ -4,6 +4,8 @@ mod changes;
 mod config;
 mod dto;
 mod error;
+pub mod fsutil;
+pub mod linear;
 pub mod mcp;
 pub mod retention;
 mod routes;
@@ -26,13 +28,15 @@ pub use dto::dashboard::{
     TodoDashboard,
 };
 pub use error::{ApiError, ApiErrorBody};
+pub use linear::Linear;
 pub use retention::Retention;
 pub use routes::health::{health_table_lookups, health_table_page_json, parse_health_table_query};
 pub use routes::ledger::{ledger_table_lookups, parse_ledger_table_query};
 pub use server::{
     BindError, UiArtifact, UiPublicOriginError, serve, serve_listener,
-    serve_listener_with_retention, ui_router, ui_router_with_retention, ui_router_with_updates,
-    validate_bind, validate_ui_public_origin,
+    serve_listener_with_integrations, serve_listener_with_retention, ui_router,
+    ui_router_with_integrations, ui_router_with_retention, ui_router_with_updates, validate_bind,
+    validate_ui_public_origin,
 };
 pub use state::RavenApiState;
 pub use system::{
@@ -51,7 +55,24 @@ pub fn router_with_retention(
     config: RavenApiConfig,
     retention: Retention,
 ) -> anyhow::Result<Router> {
-    build_router(config, version::RELEASE_VERSION, None, Some(retention))
+    let linear = Linear::from_config(&config)?;
+    router_with_integrations(config, retention, linear)
+}
+
+/// Like [`router`], sharing the retention and Linear runtimes with the caller.
+/// The standalone bearer API exposes no Linear OAuth connect routes.
+pub fn router_with_integrations(
+    config: RavenApiConfig,
+    retention: Retention,
+    linear: Linear,
+) -> anyhow::Result<Router> {
+    build_router(
+        config,
+        version::RELEASE_VERSION,
+        None,
+        Some(retention),
+        Some(routes::linear::router(linear, None)),
+    )
 }
 
 pub(crate) fn build_router(
@@ -59,6 +80,7 @@ pub(crate) fn build_router(
     version: &str,
     system: Option<Router<RavenApiState>>,
     maintenance: Option<Retention>,
+    linear: Option<Router<RavenApiState>>,
 ) -> anyhow::Result<Router> {
     auth::validate_mode(&config.auth)?;
     auth::protect_mode(&mut config.auth);
@@ -84,6 +106,10 @@ pub(crate) fn build_router(
     };
     let api = match maintenance {
         Some(retention) => api.nest("/v1/maintenance", routes::maintenance::router(retention)),
+        None => api,
+    };
+    let api = match linear {
+        Some(routes) => api.nest("/v1/integrations/linear", routes),
         None => api,
     }
     .fallback(not_found);

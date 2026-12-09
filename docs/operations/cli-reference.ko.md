@@ -33,6 +33,7 @@ help는 데이터 홈 없이 실행되며 저장소나 로그를 초기화하지
 | `raven mcp [--port <u16>]` | Access 인증 Streamable HTTP MCP 실행. 루프백 `/mcp`, 기본 포트 `3003` |
 | `raven ui [--ui-path <dir>] [--port <u16>] [--no-open]` | 루프백 UI와 쿠키 인증 API 실행 |
 | `raven maintenance retention show\|set`, `raven maintenance purge` | 보존 기간 삭제 설정, 미리보기, 수동 실행. [유지 관리](#유지-관리) 참고 |
+| `raven linear ...` | Linear 단방향 동기화 클라이언트, 연결, 팀·프로젝트 조회, 설정, 수동 동기화. [Linear](#linear) 참고 |
 
 `--ui-path`가 없으면 `RAVEN_UI_PATH`에서 UI 파일 경로를 읽습니다.
 
@@ -303,6 +304,50 @@ raven maintenance purge (--dry-run|--apply) [--limit <1..=200>] [--format table|
 
 `partial`, `failed`, `insufficient_disk`일 때는 오류 전에 실행 보고서를 stdout에 출력합니다.
 `retention set` 검증 실패는 `fields`에 필드를 담아 `2`로 종료하고, 설정·상태 파일을 읽을 수 없으면 `storage_error`로 `1`로 종료합니다.
+
+## Linear
+
+`raven linear`는 선택한 홈의 [Linear 단방향 동기화](../architecture/decisions/adr-0008-linear-sync.md)를 관리합니다.
+`raven ui`·`raven api` 스케줄러, [Linear API](api-reference.md#linear-integration)와 같은 코어를 씁니다.
+Linear OAuth 앱 생성을 포함한 처음 설정은 [Setup](setup.md#linear-integration-setup)을 참고합니다.
+
+```text
+raven linear client set --client-id <id> [--client-secret-file <path>]
+raven linear client show [--format table|json]
+raven linear connect [--port <port>] [--no-open] [--timeout-secs 300]
+raven linear status [--format table|json]
+raven linear teams [--format table|json]
+raven linear projects [--team <key|id>] [--format table|json]
+raven linear set [--enabled true|false] [--poll-interval-secs <60..=3600>] \
+  [--teams <id,...>] [--assignee me|all] [--projects <id,...>] \
+  [--include-backlog true|false] [--include-triage true|false] \
+  [--include-completed true|false] [--sync-description true|false] \
+  [--title-format identifier-prefix|title-only]
+raven linear sync [--dry-run] [--allow-mass-archive] [--format table|json]
+raven linear disconnect [--forget-links]
+```
+
+- `client set`은 `client_id`(및 선택적으로 `--client-secret-file`에서 읽은 `client_secret`)를
+  `integrations/linear/oauth-client.json`(`0600`)에 저장합니다. 임시 비밀 파일은 사용 후 지웁니다.
+  출력은 `{"configured":true,"client_id":"…","has_client_secret":false}`입니다. `client show`는 `configured`, `client_id`, `has_client_secret`만 출력하고(미설정 시 `{"configured":false,"client_id":null,"has_client_secret":false}`) 비밀값은 출력하지 않습니다.
+  `RAVEN_LINEAR_OAUTH_CLIENT_FILE`을 지정하면 저장된 파일 대신 그 파일을 읽습니다.
+- `connect`는 `127.0.0.1:<port>`(`--port 0`은 임시 포트)에서 루프백 OAuth PKCE(`scope=read`) 흐름을 시작해 Linear 동의 URL을 stderr에 출력하고 브라우저로 엽니다(macOS는 `open`, `--no-open`이면 출력만).
+  `--timeout-secs`(`1..=3600`, 기본 `300`) 동안 콜백을 기다리며, 성공하면 상태 문서를 compact JSON으로 stdout에 출력합니다. 시간 초과는 `linear_connect_timeout`으로 `1` 종료합니다.
+- `status`는 `GET /api/v1/integrations/linear` 문서를 출력합니다. CLI 프로세스에서는 `scheduler_active`가 `false`, `next_run_at`이 `null`입니다. 조회는 `integrations/linear/` 파일을 만들지 않습니다.
+- `teams`는 접근 가능한 Linear 팀 목록(`id`, `key`, `name`)을, `projects`는 프로젝트 목록(선택적 `--team <key|id>` 필터)을 출력합니다.
+- `set`은 옵션이 하나 이상 필요하며, 생략한 옵션은 기존 값을 유지합니다. 검증 후 `settings.json`을 저장하고 갱신된 상태 문서를 compact JSON으로 출력합니다.
+- `sync`는 트리거 `cli`로 즉시 실행하며 `enabled`, `poll_interval_secs`, `RAVEN_LINEAR=off`를 무시합니다.
+  `--dry-run`은 미리보기 개수만 출력하고 아무것도 쓰거나 기록하지 않습니다. 첫 동기화 대기 중에는 `sync --dry-run`으로 확인한 뒤 `sync`로 첫 동기화를 실행하고, 예약 동기화를 원하면 `set --enabled true`를 실행합니다.
+  `--allow-mass-archive`는 대량 보관 보호(`guard_tripped`)가 보류한 보관을 적용하게 합니다.
+- `disconnect`는 Linear 권한을 철회(최선 노력)하고 `token.json`을 지웁니다. 설정과 연결은 남으므로 다시 연결하면 이어서 동기화합니다.
+  `--forget-links`는 `sync.sqlite`도 지우며, 이후 동기화에서 기존 항목이 새로 생성될 수 있습니다. Linear 쪽 데이터는 절대 수정하거나 삭제하지 않습니다.
+
+오류는 공통 종료 코드를 따릅니다. `linear_not_configured`, `linear_not_connected`,
+`linear_reauth_required`, `linear_no_teams_selected`, `linear_sync_in_progress`(재시도 가능),
+`validation_error`는 `2`, `upstream_unavailable`과 저장소 실패(`internal_error`)는 `1`로 종료합니다.
+기록된 동기화는 먼저 보고서를 stdout에 출력한 뒤, 결과가 `partial`·`failed`면 `linear_sync_failed`(재시도 가능)로 `1`,
+`guard_tripped`면 `linear_guard_tripped`로 `2`, `reauth_required`면 `linear_reauth_required`로 `2` 종료합니다.
+출력에는 토큰, 인증 코드, 클라이언트 비밀값, 이슈·프로젝트 제목, 이메일 주소가 나오지 않습니다.
 
 ## UI 테이블 검색과 선택 후보
 
