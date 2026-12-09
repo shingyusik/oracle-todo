@@ -369,6 +369,7 @@ export type WorkbenchController = {
   selectTab: (tabId: WorkbenchTabId, mainTabId?: WorkbenchSelection["mainTabId"]) => void;
   navigateDashboard: (destination: DashboardDestination) => void;
   reloadDashboard: () => void;
+  refreshTodoData?: () => Promise<void>;
   toggleWorkspaceExpansion: () => void;
   movePlannerPeriod: (direction: -1 | 1) => void;
   selectPlannerPeriodDate: (date: string) => void;

@@ -83,6 +83,7 @@ impl Fixture {
         let token = UiSessionToken::generate().unwrap();
         let config = self.config(AuthMode::ui_session(&token));
         let retention = Self::retention(&config);
+        let linear = crate::Linear::from_config(&config).unwrap();
         let app = crate::ui_router_with_integrations(
             config,
             UiArtifact::load(&ui).unwrap(),
@@ -95,6 +96,7 @@ impl Fixture {
             ),
             retention,
             self.calendar(),
+            linear,
         )
         .unwrap();
         let cookie = app
@@ -122,7 +124,8 @@ impl Fixture {
             token: TOKEN.to_owned(),
         });
         let retention = Self::retention(&config);
-        crate::router_with_integrations(config, retention, self.calendar()).unwrap()
+        let linear = crate::Linear::from_config(&config).unwrap();
+        crate::router_with_integrations(config, retention, self.calendar(), linear).unwrap()
     }
 }
 

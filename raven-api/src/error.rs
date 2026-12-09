@@ -37,6 +37,10 @@ enum ErrorKind {
         code: &'static str,
         message: &'static str,
     },
+    Linear {
+        code: &'static str,
+        message: &'static str,
+    },
     UpstreamUnavailable,
     UpdateNotAvailable,
     UpdateUnsupported,
@@ -93,7 +97,14 @@ impl ApiError {
         }
     }
 
-    /// 502: an upstream service (Google) failed or was unreachable.
+    /// 409 `linear_*` state conflicts.
+    pub(crate) fn linear(code: &'static str, message: &'static str) -> Self {
+        Self {
+            kind: ErrorKind::Linear { code, message },
+        }
+    }
+
+    /// 502: an upstream service failed or was unreachable.
     pub fn upstream_unavailable() -> Self {
         Self {
             kind: ErrorKind::UpstreamUnavailable,
@@ -197,12 +208,18 @@ impl IntoResponse for ApiError {
             ErrorKind::GoogleCalendar { code, message } => {
                 (StatusCode::CONFLICT, code, message, Map::new())
             }
-            ErrorKind::UpstreamUnavailable => (
-                StatusCode::BAD_GATEWAY,
-                "upstream_unavailable",
-                "An upstream service is unavailable.",
-                Map::new(),
-            ),
+            ErrorKind::Linear { code, message } => {
+                (StatusCode::CONFLICT, code, message, Map::new())
+            }
+            ErrorKind::UpstreamUnavailable => {
+                retryable = Some(true);
+                (
+                    StatusCode::BAD_GATEWAY,
+                    "upstream_unavailable",
+                    "An upstream service is unavailable.",
+                    Map::new(),
+                )
+            }
             ErrorKind::UpdateNotAvailable => (
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "update_not_available",

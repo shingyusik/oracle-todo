@@ -4,8 +4,9 @@ mod changes;
 mod config;
 mod dto;
 mod error;
-pub(crate) mod fsutil;
+pub mod fsutil;
 pub mod google_calendar;
+pub mod linear;
 pub mod mcp;
 pub mod retention;
 mod routes;
@@ -29,6 +30,7 @@ pub use dto::dashboard::{
 };
 pub use error::{ApiError, ApiErrorBody};
 pub use google_calendar::GoogleCalendar;
+pub use linear::Linear;
 pub use retention::Retention;
 pub use routes::health::{health_table_lookups, health_table_page_json, parse_health_table_query};
 pub use routes::ledger::{ledger_table_lookups, parse_ledger_table_query};
@@ -56,15 +58,17 @@ pub fn router_with_retention(
     retention: Retention,
 ) -> anyhow::Result<Router> {
     let google_calendar = GoogleCalendar::from_config(&config)?;
-    router_with_integrations(config, retention, google_calendar)
+    let linear = Linear::from_config(&config)?;
+    router_with_integrations(config, retention, google_calendar, linear)
 }
 
-/// Like [`router`], sharing the retention and Google Calendar runtimes with the caller.
-/// The bearer API exposes no Google Calendar connect routes.
+/// Like [`router`], sharing the retention, Google Calendar, and Linear runtimes with the caller.
+/// The standalone bearer API exposes no OAuth connect routes.
 pub fn router_with_integrations(
     config: RavenApiConfig,
     retention: Retention,
     google_calendar: GoogleCalendar,
+    linear: Linear,
 ) -> anyhow::Result<Router> {
     build_router(
         config,
@@ -72,6 +76,7 @@ pub fn router_with_integrations(
         None,
         Some(retention),
         Some(routes::google_calendar::router(google_calendar, None)),
+        Some(routes::linear::router(linear, None)),
     )
 }
 
@@ -81,6 +86,7 @@ pub(crate) fn build_router(
     system: Option<Router<RavenApiState>>,
     maintenance: Option<Retention>,
     google_calendar: Option<Router<RavenApiState>>,
+    linear: Option<Router<RavenApiState>>,
 ) -> anyhow::Result<Router> {
     auth::validate_mode(&config.auth)?;
     auth::protect_mode(&mut config.auth);
@@ -110,6 +116,10 @@ pub(crate) fn build_router(
     };
     let api = match google_calendar {
         Some(routes) => api.nest("/v1/integrations/google-calendar", routes),
+        None => api,
+    };
+    let api = match linear {
+        Some(routes) => api.nest("/v1/integrations/linear", routes),
         None => api,
     }
     .fallback(not_found);

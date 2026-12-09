@@ -4,6 +4,7 @@ pub mod health;
 pub mod import;
 pub mod init;
 pub mod ledger;
+pub mod linear;
 pub mod maintenance;
 pub mod mcp;
 pub mod todo;
@@ -36,6 +37,7 @@ pub fn execute(paths: &RavenPaths, command: Command) -> Result<()> {
         Command::Mcp(args) => mcp::run(paths, args),
         Command::Maintenance { command } => maintenance::run(paths, command),
         Command::GoogleCalendar { command } => google_calendar::run(paths, command),
+        Command::Linear { command } => linear::run(paths, command),
     }
 }
 

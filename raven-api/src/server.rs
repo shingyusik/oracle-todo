@@ -15,7 +15,7 @@ use thiserror::Error;
 
 use crate::system::ResolvedUiOrigin;
 use crate::{
-    GithubReleases, GoogleCalendar, RavenApiConfig, Retention, ServerBind, UiSessionToken,
+    GithubReleases, GoogleCalendar, Linear, RavenApiConfig, Retention, ServerBind, UiSessionToken,
     UiUpdates, UpdateSettings,
 };
 
@@ -70,12 +70,14 @@ pub async fn serve_listener_with_retention(
     retention: Retention,
 ) -> anyhow::Result<()> {
     let google_calendar = GoogleCalendar::from_config(&config)?;
+    let linear = Linear::from_config(&config)?;
     serve_listener_with_integrations(
         config,
         listener,
         allow_unsafe_cleartext,
         retention,
         google_calendar,
+        linear,
     )
     .await
 }
@@ -86,9 +88,10 @@ pub async fn serve_listener_with_integrations(
     allow_unsafe_cleartext: bool,
     retention: Retention,
     google_calendar: GoogleCalendar,
+    linear: Linear,
 ) -> anyhow::Result<()> {
     validate_bind(listener.local_addr()?, allow_unsafe_cleartext)?;
-    let app = crate::router_with_integrations(config, retention, google_calendar)?;
+    let app = crate::router_with_integrations(config, retention, google_calendar, linear)?;
     axum::serve(listener, app).await?;
     Ok(())
 }
@@ -138,6 +141,7 @@ pub fn ui_router_with_retention(
     retention: Retention,
 ) -> anyhow::Result<Router> {
     let google_calendar = GoogleCalendar::from_config(&config)?;
+    let linear = Linear::from_config(&config)?;
     ui_router_with_integrations(
         config,
         artifact,
@@ -147,11 +151,13 @@ pub fn ui_router_with_retention(
         updates,
         retention,
         google_calendar,
+        linear,
     )
 }
 
-/// UI router sharing the retention and Google Calendar runtimes with the caller. The
-/// Google OAuth redirect URI is `http://<authority>/__raven/google-calendar/callback`.
+/// UI router sharing the retention, Google Calendar, and Linear runtimes with the caller.
+/// The OAuth redirect URIs are `http://<authority>/__raven/google-calendar/callback` and
+/// `http://<authority>/__raven/linear/callback`.
 #[allow(clippy::too_many_arguments)]
 pub fn ui_router_with_integrations(
     config: RavenApiConfig,
@@ -162,6 +168,7 @@ pub fn ui_router_with_integrations(
     updates: UiUpdates,
     retention: Retention,
     google_calendar: GoogleCalendar,
+    linear: Linear,
 ) -> anyhow::Result<Router> {
     if !authority.ip().is_loopback() {
         anyhow::bail!("Raven UI authority must be loopback");
@@ -189,13 +196,18 @@ pub fn ui_router_with_integrations(
         }
     };
     let static_files = move |request: Request| serve_static(artifact.clone(), request);
-    let callback_uri = format!(
+    let gcal_callback_uri = format!(
         "http://{authority}{}",
         crate::google_calendar::CALLBACK_PATH
     );
     let callback_calendar = google_calendar.clone();
-    let callback =
+    let gcal_callback =
         move |uri: Uri| crate::routes::google_calendar::callback(callback_calendar.clone(), uri);
+
+    let linear_callback_uri = format!("http://{authority}{}", crate::linear::CALLBACK_PATH);
+    let callback_linear = linear.clone();
+    let linear_callback =
+        move |uri: Uri| crate::routes::linear::callback(callback_linear.clone(), uri);
 
     Ok(Router::new()
         .merge(crate::build_router(
@@ -205,11 +217,16 @@ pub fn ui_router_with_integrations(
             Some(retention),
             Some(crate::routes::google_calendar::router(
                 google_calendar,
-                Some(callback_uri),
+                Some(gcal_callback_uri),
+            )),
+            Some(crate::routes::linear::router(
+                linear,
+                Some(linear_callback_uri),
             )),
         )?)
         .route("/__raven/session", get(bootstrap))
-        .route(crate::google_calendar::CALLBACK_PATH, get(callback))
+        .route(crate::google_calendar::CALLBACK_PATH, get(gcal_callback))
+        .route(crate::linear::CALLBACK_PATH, get(linear_callback))
         .fallback(static_files)
         .layer(middleware::from_fn_with_state(
             UiAuthorityState {

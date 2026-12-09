@@ -318,6 +318,7 @@ fn reopen_rejects_completed_unsupported_item() {
             actor: Actor::User,
             note: None,
             tags: Vec::new(),
+            external_source: None,
         })
         .unwrap();
     service.complete(&project.id, None).unwrap();
@@ -371,6 +372,7 @@ fn update_item_empty_relation_clears_project() {
             actor: Actor::User,
             note: None,
             tags: Vec::new(),
+            external_source: None,
         })
         .unwrap();
     let task = service
@@ -479,6 +481,7 @@ fn relationships_must_reference_expected_item_types() {
             actor: Actor::User,
             note: None,
             tags: Vec::new(),
+            external_source: None,
         })
         .unwrap();
     let task = service.propose_task("검증", Default::default()).unwrap();
@@ -829,6 +832,13 @@ fn google_source() -> ExternalSource {
     }
 }
 
+fn linear_source(system: &str, id: &str) -> ExternalSource {
+    ExternalSource {
+        system: system.to_string(),
+        id: id.to_string(),
+    }
+}
+
 #[test]
 fn propose_event_stores_external_source_in_metadata() {
     let mut service = TodoService::in_memory();
@@ -852,7 +862,59 @@ fn propose_event_stores_external_source_in_metadata() {
 }
 
 #[test]
-fn propose_event_without_external_source_has_no_metadata_key() {
+fn propose_task_and_project_store_external_source_in_metadata() {
+    let mut service = TodoService::in_memory();
+    let project_source = linear_source("linear_project", "proj-uuid-1");
+    let task_source = linear_source("linear_issue", "issue-uuid-1");
+
+    let project = service
+        .propose_project_with_reason(
+            ProposeProject {
+                title: "Linear 프로젝트".to_string(),
+                definition_of_done: Some("완료".to_string()),
+                actor: Actor::System,
+                external_source: Some(project_source.clone()),
+                ..Default::default()
+            },
+            Some("linear_sync"),
+        )
+        .unwrap();
+    let task = service
+        .propose_task_with_reason(
+            "Linear 이슈",
+            ProposeTask {
+                actor: Actor::System,
+                project_id: Some(project.id.clone()),
+                external_source: Some(task_source.clone()),
+                ..Default::default()
+            },
+            Some("linear_sync"),
+        )
+        .unwrap();
+
+    assert_eq!(
+        project.metadata["external_source"],
+        serde_json::json!({"system": "linear_project", "id": "proj-uuid-1"})
+    );
+    assert_eq!(project.external_source(), Some(project_source.clone()));
+    assert_eq!(
+        service.get(&project.id).unwrap().external_source(),
+        Some(project_source)
+    );
+
+    assert_eq!(
+        task.metadata["external_source"],
+        serde_json::json!({"system": "linear_issue", "id": "issue-uuid-1"})
+    );
+    assert_eq!(task.external_source(), Some(task_source.clone()));
+    assert_eq!(
+        service.get(&task.id).unwrap().external_source(),
+        Some(task_source)
+    );
+}
+
+#[test]
+fn propose_without_external_source_has_no_metadata_key() {
     let mut service = TodoService::in_memory();
     let event = service
         .propose_event(ProposeEvent {
@@ -862,36 +924,92 @@ fn propose_event_without_external_source_has_no_metadata_key() {
             ..Default::default()
         })
         .unwrap();
+    let project = service
+        .propose_project(ProposeProject {
+            title: "내부 프로젝트".to_string(),
+            definition_of_done: Some("완료".to_string()),
+            actor: Actor::User,
+            ..Default::default()
+        })
+        .unwrap();
+    let task = service
+        .propose_task(
+            "내부 할 일",
+            ProposeTask {
+                actor: Actor::User,
+                ..Default::default()
+            },
+        )
+        .unwrap();
 
-    assert!(!event.metadata.contains_key("external_source"));
-    assert_eq!(event.external_source(), None);
+    for item in [event, project, task] {
+        assert!(!item.metadata.contains_key("external_source"));
+        assert_eq!(item.external_source(), None);
+    }
 }
 
 #[test]
-fn propose_event_rejects_blank_external_source_fields() {
+fn propose_rejects_blank_or_oversized_external_source_fields() {
     let mut service = TodoService::in_memory();
-    for (system, id) in [("", "x"), ("google_calendar", " "), ("  ", "")] {
-        let error = service
+    let too_long = "a".repeat(1025);
+    for (system, id) in [
+        ("", "x"),
+        ("google_calendar", " "),
+        ("  ", ""),
+        (too_long.as_str(), "x"),
+        ("linear_issue", too_long.as_str()),
+    ] {
+        let source = ExternalSource {
+            system: system.to_string(),
+            id: id.to_string(),
+        };
+        let event_err = service
             .propose_event(ProposeEvent {
                 title: "잘못된 출처".to_string(),
                 actor: Actor::System,
                 scheduled: Some("2026-07-14".to_string()),
-                external_source: Some(ExternalSource {
-                    system: system.to_string(),
-                    id: id.to_string(),
-                }),
+                external_source: Some(source.clone()),
                 ..Default::default()
             })
             .unwrap_err();
         assert!(
-            matches!(error, TodoError::Validation(_)),
-            "{system:?}/{id:?}"
+            matches!(event_err, TodoError::Validation(_)),
+            "event {system:?}/{id:?}"
+        );
+
+        let project_err = service
+            .propose_project(ProposeProject {
+                title: "잘못된 프로젝트".to_string(),
+                definition_of_done: Some("완료".to_string()),
+                actor: Actor::System,
+                external_source: Some(source.clone()),
+                ..Default::default()
+            })
+            .unwrap_err();
+        assert!(
+            matches!(project_err, TodoError::Validation(_)),
+            "project {system:?}/{id:?}"
+        );
+
+        let task_err = service
+            .propose_task(
+                "잘못된 할 일",
+                ProposeTask {
+                    actor: Actor::System,
+                    external_source: Some(source),
+                    ..Default::default()
+                },
+            )
+            .unwrap_err();
+        assert!(
+            matches!(task_err, TodoError::Validation(_)),
+            "task {system:?}/{id:?}"
         );
     }
 }
 
 #[test]
-fn postpone_event_copies_external_source_to_follow_up() {
+fn postpone_event_and_task_copy_external_source_to_follow_up() {
     let mut service = TodoService::in_memory();
     let event = service
         .propose_event(ProposeEvent {
@@ -910,6 +1028,23 @@ fn postpone_event_copies_external_source_to_follow_up() {
     assert_eq!(source.external_source(), Some(google_source()));
     assert_eq!(follow_up.external_source(), Some(google_source()));
     assert_eq!(follow_up.metadata["postponed_from"], event.id);
+    let issue_source = linear_source("linear_issue", "issue-42");
+    let task = service
+        .propose_task(
+            "가져온 이슈",
+            ProposeTask {
+                actor: Actor::System,
+                scheduled: Some("2026-05-31".to_string()),
+                external_source: Some(issue_source.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let (task_source, task_follow_up) = service
+        .postpone(&task.id, "2026-06-01", "2026-05-31", None)
+        .unwrap();
+    assert_eq!(task_source.external_source(), Some(issue_source.clone()));
+    assert_eq!(task_follow_up.external_source(), Some(issue_source));
 }
 
 #[test]
@@ -927,4 +1062,100 @@ fn external_source_ignores_malformed_metadata() {
         .metadata
         .insert("external_source".to_string(), serde_json::json!("oops"));
     assert_eq!(event.external_source(), None);
+}
+#[test]
+fn system_can_reopen_completed_project_while_user_and_agent_cannot() {
+    let mut service = TodoService::in_memory();
+    let project = service
+        .propose_project_with_reason(
+            ProposeProject {
+                title: "Linear 프로젝트".to_string(),
+                definition_of_done: Some("완료".to_string()),
+                actor: Actor::System,
+                external_source: Some(linear_source("linear_project", "proj-reopen")),
+                ..Default::default()
+            },
+            Some("linear_sync"),
+        )
+        .unwrap();
+    let child_task = service
+        .propose_task(
+            "하위 이슈",
+            ProposeTask {
+                actor: Actor::System,
+                project_id: Some(project.id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+    let completed = service
+        .complete_as(&project.id, Actor::System, Some("linear_sync"))
+        .unwrap();
+    assert_eq!(completed.status, ItemStatus::Completed);
+
+    // User and Agent are still rejected.
+    for actor in [Actor::User, Actor::Agent] {
+        let error = service.reopen_as(&project.id, actor, None).unwrap_err();
+        assert_eq!(
+            error,
+            TodoError::Policy("Only completed tasks and events can be reopened".to_string())
+        );
+    }
+
+    // System can reopen completed Project without breaking project_id links.
+    let reopened = service
+        .reopen_as(&project.id, Actor::System, Some("linear_sync"))
+        .unwrap();
+    assert_eq!(reopened.status, ItemStatus::Active);
+    assert!(reopened.completed_at.is_none());
+    assert!(reopened.updated_at > completed.updated_at);
+    assert_eq!(
+        service.get(&child_task.id).unwrap().project_id.as_deref(),
+        Some(project.id.as_str())
+    );
+
+    // Non-completed Project is rejected even for System.
+    let active_err = service
+        .reopen_as(&project.id, Actor::System, Some("linear_sync"))
+        .unwrap_err();
+    assert_eq!(
+        active_err,
+        TodoError::Policy("Cannot reopen project in status active".to_string())
+    );
+
+    let archived = service
+        .archive_as(&project.id, Actor::System, Some("linear_sync"))
+        .unwrap();
+    assert_eq!(archived.status, ItemStatus::Archived);
+    let archived_err = service
+        .reopen_as(&project.id, Actor::System, Some("linear_sync"))
+        .unwrap_err();
+    assert_eq!(
+        archived_err,
+        TodoError::Policy("Cannot reopen project in status archived".to_string())
+    );
+}
+
+#[test]
+fn system_reopen_still_rejects_non_project_unsupported_item_types() {
+    let mut service = TodoService::in_memory();
+    let routine = service
+        .propose_routine(ProposeRoutine {
+            title: "루틴".to_string(),
+            recurrence_rule: Some("daily".to_string()),
+            ..Default::default()
+        })
+        .unwrap();
+    service
+        .complete_as(&routine.id, Actor::System, Some("linear_sync"))
+        .unwrap();
+
+    let error = service
+        .reopen_as(&routine.id, Actor::System, Some("linear_sync"))
+        .unwrap_err();
+    assert_eq!(
+        error,
+        TodoError::Policy("Only completed tasks and events can be reopened".to_string())
+    );
 }

@@ -140,6 +140,7 @@ pub(super) async fn propose_project(
             actor,
             note: body.note,
             tags: body.tags.unwrap_or_default(),
+            external_source: None,
         })
     })?;
     Ok(Json(item))

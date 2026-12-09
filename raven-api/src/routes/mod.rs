@@ -8,6 +8,7 @@ pub mod dashboard;
 pub mod google_calendar;
 pub mod health;
 pub mod ledger;
+pub mod linear;
 pub mod maintenance;
 pub mod preferences;
 pub mod todo;

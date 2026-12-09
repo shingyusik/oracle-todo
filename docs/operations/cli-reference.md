@@ -35,6 +35,7 @@ See [AI CLI usage](ai-cli-usage.md) for a complete query, update, and retry work
 | `raven ui [--ui-path <dir>] [--port <u16>] [--no-open]` | Serve loopback UI and cookie-authenticated API |
 | `raven maintenance retention show\|set`, `raven maintenance purge` | Retention purge settings, preview, and manual run; see [Maintenance](#maintenance) |
 | `raven google-calendar ...` | Google Calendar sync client, connection, calendar, settings, and manual sync; see [Google Calendar](#google-calendar) |
+| `raven linear ...` | Linear one-way sync client, connection, teams/projects, settings, and manual sync; see [Linear](#linear) |
 
 `RAVEN_UI_PATH` supplies the UI artifact when `--ui-path` is absent.
 
@@ -372,6 +373,65 @@ Errors use the shared exit codes: `google_calendar_not_configured`,
 `google_calendar_reauth_required`.
 Output never contains tokens, authorization codes, client secrets, event titles, or email
 addresses.
+
+## Linear
+
+`raven linear` manages [Linear one-way sync](../architecture/decisions/adr-0008-linear-sync.md)
+for the selected home. It shares the same core as the `raven ui`/`raven api` scheduler and the
+[Linear API](api-reference.md#linear-integration). First-time setup, including creating a
+Linear OAuth application, is in [Setup](setup.md#linear-integration-setup).
+
+```text
+raven linear client set --client-id <id> [--client-secret-file <path>]
+raven linear client show [--format table|json]
+raven linear connect [--port <port>] [--no-open] [--timeout-secs 300]
+raven linear status [--format table|json]
+raven linear teams [--format table|json]
+raven linear projects [--team <key|id>] [--format table|json]
+raven linear set [--enabled true|false] [--poll-interval-secs <60..=3600>] \
+  [--teams <id,...>] [--assignee me|all] [--projects <id,...>] \
+  [--include-backlog true|false] [--include-triage true|false] \
+  [--include-completed true|false] [--sync-description true|false] \
+  [--title-format identifier-prefix|title-only]
+raven linear sync [--dry-run] [--allow-mass-archive] [--format table|json]
+raven linear disconnect [--forget-links]
+```
+
+- `client set` stores `client_id` (and optional `client_secret` read from `--client-secret-file`)
+  in `integrations/linear/oauth-client.json` (`0600`). Delete any temporary secret file
+  afterwards. It prints `{"configured":true,"client_id":"…","has_client_secret":false}`.
+  `client show` prints `configured`, `client_id`, and `has_client_secret`
+  (JSON: `{"configured":false,"client_id":null,"has_client_secret":false}` when unset),
+  never the secret. `RAVEN_LINEAR_OAUTH_CLIENT_FILE` overrides the stored file.
+- `connect` starts a loopback OAuth PKCE flow (`scope=read`) on `127.0.0.1:<port>` (`--port 0`
+  uses an ephemeral port), prints the Linear authorization URL on stderr, opens it in the
+  browser (`open` on macOS; `--no-open` only prints it), and waits up to `--timeout-secs`
+  (`1..=3600`, default `300`) for the callback. On success it prints the status document as
+  compact JSON on stdout; a timeout exits `1` with `linear_connect_timeout`.
+- `status` prints the `GET /api/v1/integrations/linear` document; from the CLI process
+  `scheduler_active` is `false` and `next_run_at` is `null`. Reading never creates
+  `integrations/linear/` files.
+- `teams` lists accessible Linear teams (`id`, `key`, `name`), and `projects` lists accessible
+  Linear projects (optionally filtered by `--team <key|id>`).
+- `set` requires at least one option; omitted options keep their current values. It validates
+  and saves `settings.json` and prints the updated status document as compact JSON.
+- `sync` runs immediately with trigger `cli`, ignoring `enabled`, `poll_interval_secs`, and
+  `RAVEN_LINEAR=off`. `--dry-run` prints the preview counts without writing or recording a run.
+  While `first_sync_pending` is true, run `sync --dry-run` to preview, `sync` to perform the
+  first sync, and `set --enabled true` to enable background polling. `--allow-mass-archive`
+  allows a run to apply archives held back by the mass-archive guard.
+- `disconnect` revokes the Linear grant (best effort) and deletes `token.json`; settings and
+  links are kept so reconnecting resumes. `--forget-links` also deletes `sync.sqlite`, after
+  which existing synced items may be recreated on the next sync. Linear data is never modified.
+
+Errors use the shared exit codes: `linear_not_configured`, `linear_not_connected`,
+`linear_reauth_required`, `linear_no_teams_selected`, `linear_sync_in_progress` (retryable),
+and `validation_error` exit `2`; `upstream_unavailable` and storage failures (`internal_error`)
+exit `1`. A recorded sync prints its report on stdout first; then outcome `partial` or `failed`
+exits `1` with `linear_sync_failed` (retryable), `guard_tripped` exits `2` with
+`linear_guard_tripped`, and `reauth_required` exits `2` with `linear_reauth_required`.
+Output never contains tokens, authorization codes, client secrets, issue/project titles, or
+email addresses.
 
 ## UI table queries and choice lookups
 

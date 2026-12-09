@@ -10,6 +10,16 @@ struct MissedSourcePreparation<'a> {
 
 impl TodoService {
     pub fn pause(&mut self, item_id: &str, reason: Option<&str>) -> TodoResult<TodoItem> {
+        self.pause_as(item_id, Actor::User, reason)
+    }
+
+    /// [`Self::pause`] recorded in the audit history as `actor`.
+    pub fn pause_as(
+        &mut self,
+        item_id: &str,
+        actor: Actor,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         let mut item = self.get(item_id)?;
         let before = Some(serde_json::to_value(&item).map_err(|error| {
             TodoError::Internal(format!("failed to snapshot item before pause: {error}"))
@@ -29,10 +39,10 @@ impl TodoService {
         let now = self.next_now();
         item.status = ItemStatus::Paused;
         item.updated_at = now;
-        let paused = self.store_item_and_event(Actor::User, "pause", before, item, reason)?;
+        let paused = self.store_item_and_event(actor, "pause", before, item, reason)?;
         if paused.item_type == ItemType::Routine {
             self.cascade_routine_generated_tasks(
-                Actor::User,
+                actor,
                 &paused.id,
                 ItemStatus::Waiting,
                 "routine_pause_generated_task",
@@ -44,6 +54,16 @@ impl TodoService {
     }
 
     pub fn resume(&mut self, item_id: &str, reason: Option<&str>) -> TodoResult<TodoItem> {
+        self.resume_as(item_id, Actor::User, reason)
+    }
+
+    /// [`Self::resume`] recorded in the audit history as `actor`.
+    pub fn resume_as(
+        &mut self,
+        item_id: &str,
+        actor: Actor,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         let mut item = self.get(item_id)?;
         let before = Some(serde_json::to_value(&item).map_err(|error| {
             TodoError::Internal(format!("failed to snapshot item before resume: {error}"))
@@ -74,10 +94,10 @@ impl TodoService {
         let now = self.next_now();
         item.status = ItemStatus::Active;
         item.updated_at = now;
-        let resumed = self.store_item_and_event(Actor::User, "resume", before, item, reason)?;
+        let resumed = self.store_item_and_event(actor, "resume", before, item, reason)?;
         if resumed.item_type == ItemType::Routine {
             self.cascade_routine_generated_tasks(
-                Actor::User,
+                actor,
                 &resumed.id,
                 ItemStatus::Active,
                 "routine_resume_generated_task",
@@ -214,7 +234,17 @@ impl TodoService {
         })
     }
 
-    pub fn complete(&mut self, item_id: &str, _reason: Option<&str>) -> TodoResult<TodoItem> {
+    pub fn complete(&mut self, item_id: &str, reason: Option<&str>) -> TodoResult<TodoItem> {
+        self.complete_as(item_id, Actor::User, reason)
+    }
+
+    /// [`Self::complete`] recorded in the audit history as `actor`.
+    pub fn complete_as(
+        &mut self,
+        item_id: &str,
+        actor: Actor,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         let mut item = self.get(item_id)?;
         let before = Some(serde_json::to_value(&item).map_err(|error| {
             TodoError::Internal(format!("failed to snapshot item before complete: {error}"))
@@ -235,8 +265,8 @@ impl TodoService {
         item.status = ItemStatus::Completed;
         item.completed_at = Some(now);
         item.updated_at = now;
-        let item = self.store_item_and_event(Actor::User, "complete", before, item, _reason)?;
-        self.record_generated_task_occurrence(&item, Actor::User, _reason)?;
+        let item = self.store_item_and_event(actor, "complete", before, item, reason)?;
+        self.record_generated_task_occurrence(&item, actor, reason)?;
         if let (true, Some(routine_id)) = (generated_by_routine(&item), item.routine_id.as_deref())
         {
             self.fill_routine_to_target(routine_id, item.updated_at.date())?;
@@ -245,11 +275,26 @@ impl TodoService {
     }
 
     pub fn reopen(&mut self, item_id: &str, reason: Option<&str>) -> TodoResult<TodoItem> {
+        self.reopen_as(item_id, Actor::User, reason)
+    }
+
+    /// [`Self::reopen`] recorded in the audit history as `actor`.
+    ///
+    /// `Actor::System` may also reopen completed [`ItemType::Project`] items so external
+    /// sync sources can reopen a project without breaking `project_id` links.
+    pub fn reopen_as(
+        &mut self,
+        item_id: &str,
+        actor: Actor,
+        reason: Option<&str>,
+    ) -> TodoResult<TodoItem> {
         let mut item = self.get(item_id)?;
         let before = Some(serde_json::to_value(&item).map_err(|error| {
             TodoError::Internal(format!("failed to snapshot item before reopen: {error}"))
         })?);
-        if !matches!(item.item_type, ItemType::Task | ItemType::Event) {
+        let allowed = matches!(item.item_type, ItemType::Task | ItemType::Event)
+            || (actor == Actor::System && item.item_type == ItemType::Project);
+        if !allowed {
             return Err(TodoError::Policy(
                 "Only completed tasks and events can be reopened".to_string(),
             ));
@@ -266,7 +311,7 @@ impl TodoService {
         item.status = ItemStatus::Active;
         item.completed_at = None;
         item.updated_at = now;
-        self.store_item_and_event(Actor::User, "reopen", before, item, reason)
+        self.store_item_and_event(actor, "reopen", before, item, reason)
     }
 
     pub fn archive(&mut self, item_id: &str, reason: Option<&str>) -> TodoResult<TodoItem> {

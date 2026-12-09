@@ -25,6 +25,7 @@ pub(super) fn task_propose(home: &Path, args: TaskProposeArgs) -> Result<()> {
             project_id: args.project_id,
             routine_id: None,
             tags: args.tags,
+            external_source: None,
         },
     )?;
     print_json(&item)?;
@@ -42,6 +43,7 @@ pub(super) fn project_propose(home: &Path, args: ProjectProposeArgs) -> Result<(
         actor: args.actor,
         note: args.note,
         tags: args.tags,
+        external_source: None,
     })?;
     print_json(&item)?;
     Ok(())

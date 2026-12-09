@@ -2,6 +2,7 @@ use std::env;
 use std::net::{IpAddr, SocketAddr};
 
 use raven_api::google_calendar::SchedulerTiming as GoogleCalendarTiming;
+use raven_api::linear::SchedulerTiming as LinearTiming;
 use raven_api::retention::SchedulerTiming;
 use raven_api::{AuthMode, RavenApiConfig, ServerBind};
 use thiserror::Error;
@@ -54,6 +55,7 @@ pub fn run(paths: &RavenPaths) -> anyhow::Result<()> {
     let retention = raven_api::Retention::from_config(&config);
     let google_calendar =
         raven_api::GoogleCalendar::from_config(&config).map_err(ApiCommandError::Server)?;
+    let linear = raven_api::Linear::from_config(&config).map_err(ApiCommandError::Server)?;
     let runtime =
         tokio::runtime::Runtime::new().map_err(|error| ApiCommandError::Server(error.into()))?;
     let result = runtime.block_on(async {
@@ -62,12 +64,14 @@ pub fn run(paths: &RavenPaths) -> anyhow::Result<()> {
         println!("Raven API listening on http://{actual}");
         retention.spawn_scheduler(SchedulerTiming::default());
         google_calendar.spawn_scheduler(GoogleCalendarTiming::default());
+        linear.spawn_scheduler(LinearTiming::default());
         raven_api::serve_listener_with_integrations(
             config,
             listener,
             bind.allow_unsafe_cleartext,
             retention.clone(),
             google_calendar.clone(),
+            linear.clone(),
         )
         .await
     });

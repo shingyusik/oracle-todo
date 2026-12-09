@@ -1,4 +1,4 @@
-import { IconCalendar, IconDatabase } from "@tabler/icons-react";
+import { IconCalendar, IconDatabase, IconSubtask } from "@tabler/icons-react";
 import React from "react";
 
 import { workbenchCopy } from "@/design/copy";
@@ -7,11 +7,16 @@ import {
   useGoogleCalendarRedirect,
   type GoogleCalendarRedirectResult,
 } from "@/features/workbench/hooks/useGoogleCalendar";
+import {
+  useLinearRedirect,
+  type LinearRedirectResult,
+} from "@/features/workbench/hooks/useLinear";
 import type {
   TableViewTarget,
   WorkbenchController,
 } from "@/features/workbench/model/workbench-model";
 import { GoogleCalendarDialog } from "@/features/workbench/ui/GoogleCalendarDialog";
+import { LinearDialog } from "@/features/workbench/ui/LinearDialog";
 import { MainPanel } from "@/features/workbench/ui/MainPanel";
 import {
   TableViewTabConfirmationDialog,
@@ -42,12 +47,23 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
   } | null>(null);
   const googleCalendarButtonRef = React.useRef<HTMLButtonElement>(null);
   const googleCalendarReturnFocusRef = React.useRef<HTMLElement | null>(null);
+  const [linear, setLinear] = React.useState<{
+    redirectResult: LinearRedirectResult | null;
+  } | null>(null);
+  const linearButtonRef = React.useRef<HTMLButtonElement>(null);
+  const linearReturnFocusRef = React.useRef<HTMLElement | null>(null);
   useModalIsolation(navigationRef, mobile && navigationOpen, "shell");
   useGoogleCalendarRedirect((redirectResult) => {
     googleCalendarReturnFocusRef.current = mobile
       ? navigationToggleRef.current
       : googleCalendarButtonRef.current;
     setGoogleCalendar({ redirectResult });
+  });
+  useLinearRedirect((redirectResult) => {
+    linearReturnFocusRef.current = mobile
+      ? navigationToggleRef.current
+      : linearButtonRef.current;
+    setLinear({ redirectResult });
   });
   const confirmationAdapter: TableViewTabConfirmationDialogAdapter<TableViewTarget> = {
     confirmation: controller.tableViewTabConfirmation,
@@ -90,6 +106,14 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
       : googleCalendarButtonRef.current;
     if (mobile) closeNavigation(false);
     setGoogleCalendar({ redirectResult: null });
+  }
+
+  function openLinear() {
+    linearReturnFocusRef.current = mobile
+      ? navigationToggleRef.current
+      : linearButtonRef.current;
+    if (mobile) closeNavigation(false);
+    setLinear({ redirectResult: null });
   }
 
   function handleNavigationKeyDown(event: React.KeyboardEvent<HTMLElement>) {
@@ -195,6 +219,15 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
             <IconCalendar size={14} aria-hidden="true" />
             Google Calendar
           </button>
+          <button
+            ref={linearButtonRef}
+            type="button"
+            className="sidebar-footer-item"
+            onClick={openLinear}
+          >
+            <IconSubtask size={14} aria-hidden="true" />
+            Linear
+          </button>
           <SidebarVersion />
         </div>
       </aside>
@@ -210,6 +243,20 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
           returnFocusRef={googleCalendarReturnFocusRef}
           redirectResult={googleCalendar.redirectResult}
           onClose={() => setGoogleCalendar(null)}
+        />
+      ) : null}
+      {linear ? (
+        <LinearDialog
+          returnFocusRef={linearReturnFocusRef}
+          redirectResult={linear.redirectResult}
+          onSynced={() => {
+            if (controller.refreshTodoData) {
+              void controller.refreshTodoData();
+            } else {
+              controller.reloadDashboard();
+            }
+          }}
+          onClose={() => setLinear(null)}
         />
       ) : null}
       <TableViewTabConfirmationDialog adapter={confirmationAdapter} />

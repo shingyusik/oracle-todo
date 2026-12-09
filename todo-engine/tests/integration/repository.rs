@@ -654,3 +654,149 @@ fn schema_init_adds_missing_columns() {
     assert!(columns.contains(&"note".to_string()));
     assert_eq!(user_version(&conn).unwrap(), 1);
 }
+
+#[test]
+fn sqlite_round_trips_external_source_and_system_audit_events_at_schema_v1() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("linear_sync.sqlite");
+    let db_str = db_path.to_str().unwrap();
+
+    let project_source = todo_engine::domain::ExternalSource {
+        system: "linear_project".to_string(),
+        id: "lin-proj-1".to_string(),
+    };
+    let issue_source = todo_engine::domain::ExternalSource {
+        system: "linear_issue".to_string(),
+        id: "lin-issue-1".to_string(),
+    };
+
+    let (project_id, task_id) = {
+        let conn = connect(db_str).unwrap();
+        init_schema(&conn).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 1);
+        let mut service = TodoService::persistent(SqliteTodoRepository::new(conn));
+
+        let project = service
+            .propose_project_with_reason(
+                todo_engine::application::service::ProposeProject {
+                    title: "Linear Sync Project".to_string(),
+                    definition_of_done: Some("Synced from Linear".to_string()),
+                    actor: Actor::System,
+                    external_source: Some(project_source.clone()),
+                    ..Default::default()
+                },
+                Some("linear_sync"),
+            )
+            .unwrap();
+        service
+            .pause_as(&project.id, Actor::System, Some("linear_sync"))
+            .unwrap();
+        service
+            .resume_as(&project.id, Actor::System, Some("linear_sync"))
+            .unwrap();
+        service
+            .complete_as(&project.id, Actor::System, Some("linear_sync"))
+            .unwrap();
+        let reopened_project = service
+            .reopen_as(&project.id, Actor::System, Some("linear_sync"))
+            .unwrap();
+        service
+            .update_item_if_current_as(
+                &reopened_project.id,
+                todo_engine::application::service::UpdateItem {
+                    title: Some("Linear Sync Project (Updated)".to_string()),
+                    reason: Some("linear_sync".to_string()),
+                    ..Default::default()
+                },
+                Some(reopened_project.updated_at),
+                Actor::System,
+            )
+            .unwrap();
+
+        let task = service
+            .propose_task_with_reason(
+                "Linear Sync Issue",
+                todo_engine::application::service::ProposeTask {
+                    actor: Actor::System,
+                    project_id: Some(project.id.clone()),
+                    external_source: Some(issue_source.clone()),
+                    ..Default::default()
+                },
+                Some("linear_sync"),
+            )
+            .unwrap();
+        service
+            .archive_as(&task.id, Actor::System, Some("linear_sync"))
+            .unwrap();
+
+        (project.id, task.id)
+    };
+
+    // Reopen SQLite database from scratch and verify persisted state & schema version.
+    let conn = connect(db_str).unwrap();
+    assert_eq!(user_version(&conn).unwrap(), 1);
+
+    let recorded_events: Vec<(String, String, Option<String>)> = conn
+        .prepare("SELECT actor, action, reason FROM events ORDER BY rowid ASC")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        recorded_events,
+        vec![
+            (
+                "system".to_string(),
+                "propose_project".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "pause".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "resume".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "complete".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "reopen".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "update_item".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "propose_task".to_string(),
+                Some("linear_sync".to_string())
+            ),
+            (
+                "system".to_string(),
+                "archive".to_string(),
+                Some("linear_sync".to_string())
+            ),
+        ]
+    );
+
+    let mut service = TodoService::persistent(SqliteTodoRepository::new(conn));
+    let project = service.get(&project_id).unwrap();
+    assert_eq!(project.status, ItemStatus::Active);
+    assert_eq!(project.title, "Linear Sync Project (Updated)");
+    assert_eq!(project.external_source(), Some(project_source));
+
+    let task = service.get(&task_id).unwrap();
+    assert_eq!(task.status, ItemStatus::Archived);
+    assert_eq!(task.project_id.as_deref(), Some(project_id.as_str()));
+    assert_eq!(task.external_source(), Some(issue_source));
+}
