@@ -131,9 +131,7 @@ pub(crate) struct EntryViewRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ReportAggregateRecord {
-    pub reference_id: Option<String>,
-    pub name: Option<String>,
+pub(crate) struct MonthlySummaryRecord {
     pub currency_id: String,
     pub currency_code: String,
     pub decimal_places: u8,
@@ -141,15 +139,6 @@ pub(crate) struct ReportAggregateRecord {
     pub expense_minor: i64,
     pub net_change_minor: i64,
     pub entry_count: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DailyReportRecord {
-    pub date: Date,
-    pub currency_id: String,
-    pub currency_code: String,
-    pub income_minor: i64,
-    pub expense_minor: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -363,15 +352,6 @@ pub(crate) trait LedgerReadRepository: LedgerRepository {
         &self,
         page: Page,
     ) -> LedgerResult<Vec<TransactionCategory>>;
-    fn analyze_table(
-        &self,
-        _query: &LedgerTableQuery,
-    ) -> LedgerResult<Vec<crate::application::table::TransactionAnalysisBucket>> {
-        Err(LedgerError::Storage(
-            "ledger table analysis is not implemented by this repository".into(),
-        ))
-    }
-
     fn table_groups(&self, _query: &LedgerTableQuery) -> LedgerResult<Vec<TableGroupSummary>> {
         Err(LedgerError::Storage(
             "ledger table groups are not implemented by this repository".into(),
@@ -442,14 +422,7 @@ pub(crate) trait LedgerReadRepository: LedgerRepository {
         ))
     }
     fn list_account_balance_records(&self, page: Page) -> LedgerResult<Vec<AccountBalanceRecord>>;
-    fn summarize_entries(&self, start: Date, end: Date)
-    -> LedgerResult<Vec<ReportAggregateRecord>>;
-    fn category_breakdown(
-        &self,
-        start: Date,
-        end: Date,
-    ) -> LedgerResult<Vec<ReportAggregateRecord>>;
-    fn daily_report(&self, start: Date, end: Date) -> LedgerResult<Vec<DailyReportRecord>>;
+    fn summarize_entries(&self, start: Date, end: Date) -> LedgerResult<Vec<MonthlySummaryRecord>>;
     fn begin_export_snapshot(&self) -> LedgerResult<Box<dyn LedgerExportSnapshot + '_>>;
     fn scan_diagnostic_rows(
         &self,

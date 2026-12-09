@@ -60,7 +60,6 @@ const loadedState: HealthState = {
   medicationStatus: "loaded", medicationError: null, medicationEntries: [],
   bowelStatus: "loaded", bowelError: null, bowelEntries: [event],
   dietStatus: "loaded", dietError: null, dietEntries: [],
-  reportStatus: "idle", reportError: null, report: null, reportSelection: { preset: 30 },
 };
 
 function panelController(
@@ -91,7 +90,6 @@ function panelController(
     renameTableTab: vi.fn(() => true), requestDeleteTableTab: vi.fn(),
     confirmTableViewAction: vi.fn(), cancelTableViewAction: vi.fn(),
     refresh: vi.fn(), refreshMetrics: vi.fn(), refreshMedication: vi.fn(), refreshBowel: vi.fn(), refreshDiet: vi.fn(),
-    runReports: vi.fn(), retryReports: vi.fn(),
     createDiet: vi.fn(), updateDiet: vi.fn(), archiveDiet: vi.fn(),
     createBowel: vi.fn(), updateBowel: vi.fn(), archiveBowel: vi.fn(),
     createMedication: vi.fn(), updateMedication: vi.fn(), archiveMedication: vi.fn(),

@@ -61,9 +61,6 @@ export const workbenchCopy = {
     categories: {
       title: "Categories",
     },
-    reports: {
-      title: "Reports",
-    },
     diet: {
       title: "Diet",
     },

@@ -159,34 +159,6 @@ fn transfer_view(value: &Value) -> Value {
     })
 }
 
-/// Documented report mismatch: HTTP/MCP serialize range dates as `[year, ordinal_day]`
-/// (serde default for `time::Date`) and add `decimal_places`; the CLI prints ISO dates.
-fn report(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => Value::Object(
-            map.iter()
-                .filter(|(key, _)| key.as_str() != "decimal_places")
-                .map(|(key, field)| {
-                    let field = match (key.as_str(), field.as_array().map(Vec::as_slice)) {
-                        ("start" | "end", Some([year, day])) => json!(
-                            time::Date::from_ordinal_date(
-                                year.as_i64().unwrap() as i32,
-                                day.as_u64().unwrap() as u16
-                            )
-                            .unwrap()
-                            .to_string()
-                        ),
-                        _ => report(field),
-                    };
-                    (key.clone(), field)
-                })
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.iter().map(report).collect()),
-        other => other.clone(),
-    }
-}
-
 fn account(value: &Value) -> Value {
     json!({
         "id": value["id"],
@@ -540,7 +512,7 @@ async fn account_category_purge_preview_and_confirm_agree() {
 }
 
 #[tokio::test]
-async fn balances_and_reports_agree_on_one_home() {
+async fn balances_agree_on_one_home() {
     let home = seeded().await;
     home.cli(&[
         "ledger",
@@ -581,63 +553,17 @@ async fn balances_and_reports_agree_on_one_home() {
             "ledger_balances",
             json!({"offset":9}),
         ),
-        (
-            vec![
-                "ledger",
-                "reports",
-                "--from",
-                "2026-10-01",
-                "--to",
-                "2026-10-31",
-            ],
-            "ledger_report_summary",
-            json!({"from":"2026-10-01","to":"2026-10-31"}),
-        ),
-        (
-            vec![
-                "ledger",
-                "reports",
-                "--from",
-                "2026-10-01",
-                "--to",
-                "2026-10-31",
-                "--by",
-                "category",
-            ],
-            "ledger_report_categories",
-            json!({"from":"2026-10-01","to":"2026-10-31"}),
-        ),
-        (
-            vec![
-                "ledger",
-                "compare",
-                "--from",
-                "2026-10-01",
-                "--to",
-                "2026-10-31",
-            ],
-            "ledger_report_compare",
-            json!({"period":"custom","from":"2026-10-01","to":"2026-10-31"}),
-        ),
     ];
     for (args, tool, input) in pairs {
         let mut args = args.clone();
         args.extend(["--format", "json"]);
         let a = home.cli(&args);
         let b = home.mcp(tool, input.clone()).await;
-        let (a, b) = if tool == "ledger_balances" {
-            (page(&a, balance), page(&b, balance))
-        } else if tool == "ledger_report_compare" {
-            // MCP adds a per-currency `currencies` delta list next to current/previous.
-            assert!(b["currencies"].is_array());
-            (
-                report(&json!([a["current"], a["previous"]])),
-                report(&json!([b["current"], b["previous"]])),
-            )
-        } else {
-            (report(&a), report(&b))
-        };
-        assert_eq!(a, b, "{args:?} vs {tool} {input}");
+        assert_eq!(
+            page(&a, balance),
+            page(&b, balance),
+            "{args:?} vs {tool} {input}"
+        );
     }
 }
 

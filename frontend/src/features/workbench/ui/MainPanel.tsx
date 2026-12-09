@@ -21,19 +21,9 @@ import type {
   WorkspaceChildTabId,
 } from "@/domain/workbench/navigation";
 import { DashboardPanel } from "@/features/dashboard/ui/DashboardPanel";
-import type { DashboardLedgerNavigation } from "@/features/dashboard/ui/DashboardLedgerHighlights";
 import { useHealthController } from "@/features/health/hooks/useHealthController";
-import {
-  applyHealthReportDrilldown,
-  type HealthReportDrilldown,
-} from "@/features/health/model/health-reports";
-import type { HealthTableScopeId } from "@/features/health/model/health-table-views";
 import { HealthPanel } from "@/features/health/ui/HealthPanel";
 import { useLedgerController } from "@/features/ledger/hooks/useLedgerController";
-import {
-  applyReportDrilldown,
-  type ReportDrilldownTarget,
-} from "@/features/ledger/model/ledger-reports";
 import { LedgerPanel } from "@/features/ledger/ui/LedgerPanel";
 import { RavenApiError } from "@/lib/raven-api";
 import { loadTodoTableLookups, plannerTodoTableScope, queryTodoTableGroups } from "@/features/workbench/api/table-api";
@@ -147,34 +137,6 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
     open: controller.openDetailView,
     close: controller.closeDetailView,
   });
-  const [ledgerNavigation, setLedgerNavigation] = React.useState<DashboardLedgerNavigation | null>(
-    null,
-  );
-  const navigateLedger = React.useCallback((navigation: DashboardLedgerNavigation) => {
-    setLedgerNavigation(navigation);
-    controller.selectTab("ledger");
-    controller.selectTab(navigation.kind === "report" ? "reports" : "transactions");
-  }, [controller.selectTab]);
-  const handleLedgerNavigation = React.useCallback((navigation: DashboardLedgerNavigation) => {
-    setLedgerNavigation((current) => current === navigation ? null : current);
-  }, []);
-  React.useEffect(() => {
-    if (!ledgerNavigation) return;
-    const expectedLeaf = ledgerNavigation.kind === "report" ? "reports" : "transactions";
-    if (
-      controller.detailItem ||
-      controller.selection.mainTabId !== "ledger" ||
-      controller.selection.leafTabId !== expectedLeaf
-    ) {
-      handleLedgerNavigation(ledgerNavigation);
-    }
-  }, [
-    controller.detailItem,
-    controller.selection.leafTabId,
-    controller.selection.mainTabId,
-    handleLedgerNavigation,
-    ledgerNavigation,
-  ]);
 
   if (controller.detailItem) {
     return (
@@ -191,12 +153,7 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
   if (controller.selection.leafTabId === "dashboard") {
     return (
       <main className="main-panel">
-        <DashboardPanel
-          controller={controller}
-          ledgerMutationEpoch={mutationEpochs?.ledger ?? 0}
-          healthMutationEpoch={mutationEpochs?.health ?? 0}
-          onLedgerNavigate={navigateLedger}
-        />
+        <DashboardPanel controller={controller} />
       </main>
     );
   }
@@ -206,10 +163,7 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
       <main className="main-panel">
         <LedgerWorkspace
           leafTabId={controller.selection.leafTabId}
-          workbench={controller}
           mutationEpoch={mutationEpochs?.ledger ?? 0}
-          navigation={ledgerNavigation}
-          onNavigationHandled={handleLedgerNavigation}
         />
       </main>
     );
@@ -220,7 +174,6 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
       <main className="main-panel">
         <HealthWorkspace
           leafTabId={controller.selection.leafTabId}
-          workbench={controller}
           mutationEpoch={mutationEpochs?.health ?? 0}
         />
       </main>
@@ -244,58 +197,31 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
 
 function LedgerWorkspace({
   leafTabId,
-  workbench,
   mutationEpoch,
-  navigation,
-  onNavigationHandled,
 }: {
   leafTabId: LedgerTabId;
-  workbench: WorkbenchController;
   mutationEpoch: number;
-  navigation: DashboardLedgerNavigation | null;
-  onNavigationHandled: (navigation: DashboardLedgerNavigation) => void;
 }) {
   const controller = useLedgerController();
   const seenMutationEpoch = useRef(mutationEpoch);
-  const handledNavigation = useRef<DashboardLedgerNavigation | null>(null);
   useEffect(() => {
     if (seenMutationEpoch.current === mutationEpoch) return;
     seenMutationEpoch.current = mutationEpoch;
     void controller.refresh();
   }, [controller.refresh, mutationEpoch]);
-  useEffect(() => {
-    if (!navigation || handledNavigation.current === navigation) return;
-    if (navigation.kind === "report" && controller.state.status !== "loaded") return;
-    handledNavigation.current = navigation;
-    if (navigation.kind === "drilldown") {
-      controller.updateTableSettings("ledger.transactions", (settings) =>
-        applyReportDrilldown(settings, navigation.target));
-    }
-    onNavigationHandled(navigation);
-  }, [controller, controller.state.status, navigation, onNavigationHandled]);
-  function drilldown(target: ReportDrilldownTarget) {
-    controller.updateTableSettings("ledger.transactions", (settings) =>
-      applyReportDrilldown(settings, target));
-    workbench.selectTab("transactions");
-  }
   return (
     <LedgerPanel
       controller={controller}
       leafTabId={leafTabId}
-      onReportDrilldown={drilldown}
-      initialReportSelection={navigation?.kind === "report" ? navigation.selection : undefined}
-      initialReportCurrencyId={navigation?.kind === "report" ? navigation.currencyId : undefined}
     />
   );
 }
 
 function HealthWorkspace({
   leafTabId,
-  workbench,
   mutationEpoch,
 }: {
   leafTabId: HealthTabId;
-  workbench: WorkbenchController;
   mutationEpoch: number;
 }) {
   const controller = useHealthController();
@@ -305,20 +231,10 @@ function HealthWorkspace({
     seenMutationEpoch.current = mutationEpoch;
     void controller.refresh();
   }, [controller.refresh, mutationEpoch]);
-  function drilldown(target: HealthReportDrilldown) {
-    const scope = (
-      `health.${target.tab === "health-metrics" ? "metrics" : target.tab}`
-    ) as HealthTableScopeId;
-    controller.updateTableSettings(scope, (settings) =>
-      applyHealthReportDrilldown(settings, target));
-    controller.selectTableTab(scope, controller.tableTabs(scope).activeTabId);
-    workbench.selectTab(target.tab);
-  }
   return (
     <HealthPanel
       controller={controller}
       leafTabId={leafTabId}
-      onReportDrilldown={drilldown}
     />
   );
 }
@@ -1030,7 +946,7 @@ function isPlannerPanel(leafTabId: LeafTabId): boolean {
 }
 
 function isLedgerPanel(leafTabId: LeafTabId): leafTabId is LedgerTabId {
-  return ["transactions", "accounts", "categories", "reports"].includes(leafTabId);
+  return ["transactions", "accounts", "categories"].includes(leafTabId);
 }
 
 function isHealthPanel(leafTabId: LeafTabId): leafTabId is HealthTabId {
@@ -1039,7 +955,6 @@ function isHealthPanel(leafTabId: LeafTabId): leafTabId is HealthTabId {
     "bowel",
     "medication",
     "health-metrics",
-    "reports",
   ].includes(leafTabId);
 }
 

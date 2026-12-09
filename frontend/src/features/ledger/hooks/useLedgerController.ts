@@ -9,25 +9,19 @@ import {
   type AccountCategoryInput,
   type CurrencyInput,
   type Page,
-  type ReportSelection,
   type TransactionCategoryInput,
 } from "@/features/ledger/api/ledger-api";
-import { loadLedgerReport } from "@/features/ledger/api/ledger-report-loader";
 import type {
   Account,
   AccountBalance,
   AccountCategory,
-  BreakdownRow,
   Currency,
-  LedgerComparison,
   LedgerEntry,
   LedgerEntryInput,
   LedgerEntryUpdate,
   LedgerEntryView,
-  LedgerSummary,
   LedgerTableOccurrence,
   LedgerTableLookups,
-  LedgerTrend,
   MasterPurgePreview,
   TransactionCategory,
   TransferInput,
@@ -51,7 +45,6 @@ import {
   updateTableViewTabDraft,
   type TableViewTabsState,
 } from "@/features/workbench/model/table-view-tabs";
-import { RavenApiError, RavenTransportError } from "@/lib/raven-api";
 
 type LedgerTableViewConfirmation =
   | {
@@ -75,7 +68,6 @@ type LedgerMutation =
   | { kind: "currency"; record: Currency };
 
 type LoadStatus = "loading" | "loaded" | "error";
-type ReportStatus = "idle" | "loading" | "loaded" | "error";
 type RefreshOutcome = { ok: true } | { ok: false; error: string };
 export type LedgerTablePageState = {
   items: LedgerTableOccurrence[];
@@ -103,13 +95,6 @@ export type LedgerState = {
   categories: TransactionCategory[];
   balances: AccountBalance[];
   tableLookups?: Record<LedgerTableScopeId, LedgerTableLookups>;
-  reportStatus: ReportStatus;
-  reportError: string | null;
-  reportSelection: ReportSelection;
-  comparison: LedgerComparison | null;
-  trend: LedgerTrend | null;
-  summary: LedgerSummary | null;
-  categoryBreakdown: BreakdownRow[];
 };
 
 export type LedgerController = {
@@ -158,8 +143,6 @@ export type LedgerController = {
   deactivateAccountCategory(id: string): Promise<void>;
   previewAccountCategoryPurge(id: string): Promise<MasterPurgePreview>;
   purgeAccountCategory(id: string, confirmation: string): Promise<void>;
-  runReports(selection: ReportSelection): Promise<void>;
-  retryReports(): Promise<void>;
 };
 
 const initialState: LedgerState = {
@@ -176,13 +159,6 @@ const initialState: LedgerState = {
     "ledger.accounts": {},
     "ledger.categories": {},
   },
-  reportStatus: "idle",
-  reportError: null,
-  reportSelection: { period: "current_month" },
-  comparison: null,
-  trend: null,
-  summary: null,
-  categoryBreakdown: [],
 };
 
 const emptyTablePage = (referenceDate = new Date()): LedgerInternalTablePageState => ({
@@ -253,7 +229,6 @@ export function useLedgerController(): LedgerController {
   const tableViewsLoaded = useRef(false);
   const pendingTableViewCommands = useRef<PendingLedgerViewCommand[]>([]);
   const refreshGeneration = useRef(0);
-  const reportGeneration = useRef(0);
   const latestRefresh = useRef<Promise<RefreshOutcome> | null>(null);
   const [tableViewConfirmation, setTableViewConfirmation] = useState<
     LedgerTableViewConfirmation | null
@@ -643,49 +618,8 @@ export function useLedgerController(): LedgerController {
     if (requireRefresh) throw new LedgerMutationRefreshError();
   }, [refresh]);
 
-  const runReports = useCallback(async (selection: ReportSelection) => {
-    const generation = ++reportGeneration.current;
-    setState((current) => ({
-      ...current,
-      reportStatus: "loading",
-      reportError: null,
-      reportSelection: selection,
-    }));
-    try {
-      const { comparison, summary, categoryBreakdown, trend, balances } =
-        await loadLedgerReport(selection);
-      if (generation !== reportGeneration.current) return;
-      setState((current) => ({
-        ...current,
-        reportStatus: "loaded",
-        reportError: null,
-        comparison,
-        trend,
-        summary,
-        categoryBreakdown,
-        balances,
-      }));
-    } catch (error) {
-      if (generation !== reportGeneration.current) return;
-      setState((current) => ({
-        ...current,
-        reportStatus: "error",
-        reportError: reportErrorMessage(error),
-      }));
-      throw error;
-    }
-  }, []);
-
-  const retryReports = useCallback(
-    () => runReports(state.reportSelection),
-    [runReports, state.reportSelection],
-  );
-
   useDataChanges("ledger", async () => {
-    await Promise.all([
-      refresh(),
-      state.reportStatus !== "idle" ? runReports(state.reportSelection) : Promise.resolve(),
-    ]);
+    await refresh();
   });
 
   function updateTableTabs(
@@ -880,8 +814,6 @@ export function useLedgerController(): LedgerController {
       ledgerApi.previewMasterPurge("account-categories", id),
     purgeAccountCategory: (id, confirmation) =>
       mutate(() => ledgerApi.purgeMaster("account-categories", id, confirmation)),
-    runReports,
-    retryReports,
   };
 }
 
@@ -892,12 +824,6 @@ function dedupeOccurrences(items: LedgerTableOccurrence[]): LedgerTableOccurrenc
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Ledger request failed";
-}
-
-function reportErrorMessage(error: unknown): string {
-  return error instanceof RavenApiError || error instanceof RavenTransportError
-    ? error.message
-    : "Could not load reports.";
 }
 
 async function drainPages<T>(

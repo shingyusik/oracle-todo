@@ -14,8 +14,6 @@ export const designTokens = {
     surfaceHover: "#333337",
     borderControl: "#777780",
     logoBackdrop: "#f5f5f0",
-    heatmapLess: "#664d2c",
-    heatmapMore: "#165638",
     dangerText: "#ff8585",
     dangerSoft: "#402326",
     warning: "#f5c66a",

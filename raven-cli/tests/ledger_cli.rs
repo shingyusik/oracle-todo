@@ -517,7 +517,7 @@ fn transfer_retries_are_idempotent_and_archive_restore_preserve_the_pair() {
 }
 
 #[test]
-fn reports_balances_doctor_and_export_are_structured_and_deterministic() {
+fn balances_doctor_and_export_are_structured_and_deterministic() {
     let home = tempfile::tempdir().unwrap();
     init_and_seed(home.path());
     add_lunch(home.path());
@@ -543,22 +543,6 @@ fn reports_balances_doctor_and_export_are_structured_and_deterministic() {
             "Pay",
         ],
     );
-
-    let report = json_success(
-        home.path(),
-        &[
-            "ledger",
-            "reports",
-            "--from",
-            "2026-07-01",
-            "--to",
-            "2026-07-31",
-            "--format",
-            "json",
-        ],
-    );
-    assert_eq!(report["currencies"][0]["income_minor"], 50_000);
-    assert_eq!(report["currencies"][0]["expense_minor"], 12_000);
 
     let balances = json_success(home.path(), &["ledger", "balances", "--format", "json"]);
     assert_eq!(balances["items"].as_array().unwrap().len(), 2);
@@ -1571,26 +1555,6 @@ fn public_entry_metadata_adjustment_creation_and_manual_comparison_are_rejected(
             2,
         );
     }
-    let report = json_success(
-        home.path(),
-        &[
-            "ledger",
-            "compare",
-            "--from",
-            "2026-07-01",
-            "--to",
-            "2026-07-03",
-            "--format",
-            "json",
-        ],
-    );
-    assert_eq!(report["current"]["range"]["start"], "2026-07-01");
-    assert_eq!(report["previous"]["range"]["end"], "2026-06-30");
-    assert_exit(
-        home.path(),
-        &["ledger", "compare", "--current-from", "2026-07-01"],
-        2,
-    );
     let list = json_success(
         home.path(),
         &["ledger", "entry", "list", "--format", "json"],

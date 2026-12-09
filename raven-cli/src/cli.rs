@@ -457,12 +457,8 @@ pub enum LedgerCommand {
         #[command(subcommand)]
         command: CurrencyCommand,
     },
-    /// Summarize entries for an inclusive date range.
-    Reports(ReportArgs),
     /// List current account balances.
     Balances(PageReadArgs),
-    /// Compare summaries for two explicit inclusive date ranges.
-    Compare(CompareArgs),
     /// Page through audit history for one Ledger record.
     #[command(visible_alias = "history")]
     Audit(AuditArgs),
@@ -509,8 +505,6 @@ pub enum HealthCommand {
         #[command(subcommand)]
         command: MetricCommand,
     },
-    /// Summarize an inclusive local-date range.
-    Reports(ReportRangeArgs),
     /// Page through audit history for a Health record.
     Audit(HealthAuditArgs),
 }
@@ -914,14 +908,6 @@ pub enum CategoryKindArg {
     Income,
 }
 
-#[derive(Debug, Clone, Copy, Default, ValueEnum)]
-#[value(rename_all = "snake_case")]
-pub enum ReportBy {
-    #[default]
-    Summary,
-    Category,
-}
-
 #[derive(Debug, Args)]
 #[command(
     long_about = "Create one Ledger entry from either a strict JSON object or mutation flags.",
@@ -1213,30 +1199,6 @@ pub struct PageReadArgs {
     pub limit: u16,
     #[arg(long, value_enum, default_value_t)]
     pub format: OutputFormat,
-}
-
-#[derive(Debug, Args)]
-pub struct ReportArgs {
-    #[command(flatten)]
-    pub range: ReportRangeArgs,
-    #[arg(long, value_enum, default_value_t)]
-    pub by: ReportBy,
-}
-
-#[derive(Debug, Args)]
-pub struct ReportRangeArgs {
-    #[arg(long, value_name = "YYYY-MM-DD")]
-    pub from: String,
-    #[arg(long, value_name = "YYYY-MM-DD")]
-    pub to: String,
-    #[arg(long, value_enum, default_value_t)]
-    pub format: OutputFormat,
-}
-
-#[derive(Debug, Args)]
-pub struct CompareArgs {
-    #[command(flatten)]
-    pub range: ReportRangeArgs,
 }
 
 #[derive(Debug, Args)]

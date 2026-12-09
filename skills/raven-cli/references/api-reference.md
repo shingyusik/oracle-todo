@@ -268,7 +268,7 @@ All routes below use prefix `/api/v1/ledger`.
 | Accounts | `GET/POST /accounts`, `PATCH /accounts/:id` |
 | Transaction categories | `GET/POST /transaction-categories`, `PATCH /transaction-categories/:id` |
 | Table views | `POST /table/query`, `GET /table/lookups?scope=<scope>` |
-| Reads | `GET /account-balances`, `/audit/:record_type/:record_id`, `/reports/summary`, `/reports/categories`, `/reports/compare`, `/reports/trend` |
+| Reads | `GET /account-balances`, `/audit/:record_type/:record_id` |
 
 Account objects include `purpose`: optional free text describing what the account is used
 for, or `null`. `POST /accounts` accepts an optional `purpose`; `PATCH /accounts/:id` keeps it
@@ -277,7 +277,7 @@ than 500 characters with `validation_error` on field `purpose`. The `ledger.acco
 scope supports `purpose` as a text filter and sort field.
 
 JSON bodies deny unknown fields and are limited to 128 KiB. List pagination defaults to
-offset `0`, limit `100`; limits are bounded. Reports accept `from`+`to`; comparison and trend reads use the UI period contract. Comparison derives the preceding equal-length period; trend granularity is chosen by the service.
+offset `0`, limit `100`; limits are bounded.
 
 Only account-category purge `GET` returns a confirmation preview. Its `DELETE`
 requires `{"confirmation":"<confirmation-id>"}` matching the preview; audit events survive.
@@ -328,53 +328,6 @@ active `accounts`, `categories`, and `currencies`; account lookups return `accou
 `currencies`; category lookups return `categories`. Every option contains only `id` and
 `label`.
 
-### Ledger reports
-
-`POST /table/analysis` accepts the same validated body as `/table/query` with scope
-`ledger.transactions`. It aggregates all matching active logical transactions, ignoring
-`offset`, `limit` and sort order. Hidden groups are honored; transfers visible under two
-accounts count once. The response is `{"buckets":[...]}`; an empty match returns an empty
-array. Each bucket contains `currency_id`, `currency_code`, `decimal_places`, `month`
-(`YYYY-MM`), `kind`, `category_id`, `category_label`, `count` and `total_minor`. Buckets
-group by currency, month, transaction kind and category; amounts remain integer minor
-units. Transfers are separate from income and spending. Unsupported scopes return 400.
-
-In Transactions, **Analyze** opens statistics and charts for the active view. Filters and
-hidden group changes refresh the analysis; saved table views retain these conditions.
-Currencies are analyzed separately. Monthly average spending divides spending by the
-calendar-month span from the first to last matching transaction, including empty months
-between them. Months outside that matched span are excluded even if a date filter allows
-them. Monthly values are available in an accessible table alongside the graph.
-
-`GET /reports/compare` accepts either the legacy explicit four-date selector or a period
-selector:
-
-| Selector | Query | Comparison period |
-| --- | --- | --- |
-| Explicit ranges | `current_from`, `current_to`, `previous_from`, `previous_to` | Explicitly supplied current and previous ranges |
-| Current month | `period=current_month` | Current calendar month vs. the preceding calendar month |
-| Previous month | `period=previous_month` | Previous calendar month vs. the calendar month before it |
-| Current year | `period=current_year` | Current calendar year vs. the preceding calendar year |
-| Custom | `period=custom&from=YYYY-MM-DD&to=YYYY-MM-DD` | The immediately preceding range of equal inclusive length |
-
-The three presets use the configured local date to select calendar periods. `custom` requires
-both `from` and `to`; its preceding range has the same inclusive number of days and ends the
-day before the custom range. The response retains `current` and `previous` summaries and
-also returns aligned `currencies` rows. Each currency remains separate: minor units from
-different currencies are never combined or converted, and a currency missing from one side
-has zero totals on that side. Summary and comparison currency rows include `decimal_places`
-so clients can format integer minor units correctly even when a referenced currency is inactive.
-
-`GET /reports/trend` requires `from` and `to` and accepts optional
-`granularity=auto|daily|weekly|monthly`. Ranges are inclusive. Series are partitioned by
-currency; each currency with activity receives zero-filled points for missing buckets. Daily,
-weekly (Monday-based), and monthly (calendar-month) buckets are clipped to the requested range. Archived
-entries are excluded. With no activity, `currencies` is an empty array. A trend request may
-produce at most 366 buckets; larger requests return the standard validation error.
-
-Report dates in JSON retain Raven's established `[year, ordinal]` representation for ranges
-and trend-point `start`/`end` values; they are not ISO date strings.
-
 ## Health routes
 
 All routes below use prefix `/api/v1/health`.
@@ -388,7 +341,7 @@ All routes below use prefix `/api/v1/health`.
 | Health events | `GET/POST /events`, `GET/PATCH /events/:id`, lifecycle `POST /events/:id/archive|restore` |
 | Metrics | `POST /metrics/daily` |
 | Table pages | `POST /table/query`, `GET /table/lookups?scope=...` |
-| Reads | `GET /reports`, `/audit/:record_type/:record_id` |
+| Reads | `GET /audit/:record_type/:record_id` |
 
 `GET /events` accepts `offset`, `limit`, `category`, `metric_key`, and
 `daily_only=true|false`. `daily_only=true` returns only active events created through the
@@ -468,57 +421,6 @@ fixed-metric events for that local date; missing metric columns are `null`.
 normalized tags plus fixed meal and photo choices; Bowel exposes Bristol-scale and blood
 visibility choices; Medication exposes unit choices; Metrics exposes its fixed metric fields.
 The existing `/diet` and `/events` list response shapes are unchanged.
-
-### Health reports
-
-`GET /reports` requires exact local calendar dates `from` and `to` in `YYYY-MM-DD` format:
-
-```bash
-curl 'http://127.0.0.1:3002/api/v1/health/reports?from=2026-07-22&to=2026-08-20' \
-  -H "Authorization: Bearer $RAVEN_API_TOKEN"
-```
-
-The range is inclusive and may contain at most 366 days. The response also includes the
-immediately preceding period of equal inclusive length. Only active Diet and Health records
-contribute to reports; archived records are excluded.
-
-The five fixed daily metrics are body weight, sleep duration, CRP, fecal calprotectin, and
-overall condition. Each summary returns the latest reading in the selected range as `current`
-and that reading's immediate predecessor as `previous`; series contain the selected-range
-readings. A missing count, average, or metric reading is `null`, not zero.
-
-Bowel points and medication and Diet-tag frequencies cover the selected range. Diet-tag bowel
-response rows include every tag plus `positive_meals`, `eligible_meals`, and `rate`. A response
-uses bowel events in the interval `(meal, meal + 24 hours]`; a meal whose full response window
-has not elapsed is excluded from both numerator and denominator. Historical ranges therefore
-read through the selected end plus 24 hours so complete boundary responses remain visible.
-
-`diet_tag_bristol_comparisons` contains one row per recorded tag with `with_tag` and
-`without_tag` meal groups. Both groups include `eligible_meals` (completed 24-hour windows),
-`observed_meals` (eligible meals with any bowel record), `pending_meals` (incomplete windows),
-and `bristol_meals` (seven meal counts ordered by Bristol 1 through 7). Each score counts
-at most once per meal; different scores may count for the same meal. Meals without the tag,
-including untagged meals, form the comparison group. Only selected-period meals contribute;
-their bowel observations use the same `(meal, meal + 24 hours]` interval.
-
-The Reports heatmap displays `100 * (with_score / with_observed - without_score /
-without_observed)` in percentage points. Meals without bowel records are excluded from both
-percentage denominators, not classified as normal. Cells are gray when either group has fewer
-than five observed meals, including tags present on every meal. This display threshold does
-not establish statistical significance. Cells show a compact signed difference or a dash for
-insufficient data. Selecting a cell reveals raw counts, percentages, and unrecorded/pending
-meal counts below the heatmap. The minimum meal requirement stays visible above the table;
-method details are collapsed under About this chart. Dashboard and Reports heatmaps scroll
-within a 400px height with Bristol column headings fixed at the top. Green indicates
-a higher score frequency with the tag, amber a lower frequency, without health judgments.
-Missing food tags, shared foods, and overlapping observation windows limit interpretation;
-this is an unadjusted descriptive comparison, not a causal estimate or correlation coefficient.
-
-The response includes this exact interpretation warning:
-
-```text
-Observed associations only; they do not establish causation.
-```
 
 JSON bodies are limited to 128 KiB. The Diet image routes are not multipart:
 

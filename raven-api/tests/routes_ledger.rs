@@ -136,47 +136,31 @@ async fn post_json(app: &axum::Router, path: &str, value: Value) -> axum::respon
 }
 
 #[tokio::test]
-async fn transaction_analysis_uses_validated_filters_and_ignores_paging() {
+async fn removed_ledger_report_and_analysis_routes_return_not_found() {
     let (_temp, app) = app();
-    let created = post_json(&app, "/api/v1/ledger/entries", json!({
-        "date":"2026-08-21", "content":"Subscription",
-        "category":"Food", "account":"Wallet", "entry_type":"expense", "amount":"12000", "currency":"KRW"
-    })).await;
-    assert_eq!(created.status(), StatusCode::CREATED);
-    let mut query = table_query("ledger.transactions");
-    query["offset"] = json!(50);
-    query["limit"] = json!(1);
-    query["filters"] =
-        json!([{"field":"content", "operator":"contains", "value":{"text":"Subscription"}}]);
-    let response = post_json(&app, "/api/v1/ledger/table/analysis", query.clone()).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let value = body(response).await;
-    assert_eq!(value["buckets"][0]["count"], 1);
-    assert_eq!(value["buckets"][0]["total_minor"], 12000);
-    query["filters"][0]["value"]["text"] = json!("Missing");
-    assert_eq!(
-        body(post_json(&app, "/api/v1/ledger/table/analysis", query).await).await["buckets"],
-        json!([])
-    );
     assert_eq!(
         post_json(
             &app,
             "/api/v1/ledger/table/analysis",
-            table_query("ledger.accounts")
+            table_query("ledger.transactions"),
         )
         .await
         .status(),
-        StatusCode::BAD_REQUEST
+        StatusCode::NOT_FOUND
     );
-    let mut invalid = table_query("ledger.transactions");
-    invalid["filters"] =
-        json!([{"field":"content", "operator":"greater_than", "value":{"text":"1"}}]);
-    assert_eq!(
-        post_json(&app, "/api/v1/ledger/table/analysis", invalid)
+    for path in [
+        "/api/v1/ledger/reports/summary?from=2026-07-01&to=2026-07-31",
+        "/api/v1/ledger/reports/categories?from=2026-07-01&to=2026-07-31",
+        "/api/v1/ledger/reports/compare?period=current_month",
+        "/api/v1/ledger/reports/trend?from=2026-07-01&to=2026-07-31",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await
-            .status(),
-        StatusCode::BAD_REQUEST
-    );
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
 }
 
 #[tokio::test]
@@ -581,74 +565,6 @@ async fn account_balances_preserve_precision_for_an_inactive_currency() {
     );
 }
 
-#[tokio::test]
-async fn report_comparison_accepts_presets_and_equal_length_custom_ranges() {
-    let (_temp, app) = app();
-    let preset = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v1/ledger/reports/compare?period=current_month")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(preset.status(), StatusCode::OK);
-
-    let custom = app
-        .oneshot(
-            Request::get(
-                "/api/v1/ledger/reports/compare?period=custom&from=2024-03-01&to=2024-03-03",
-            )
-            .body(Body::empty())
-            .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(custom.status(), StatusCode::OK);
-    let custom = body(custom).await;
-    assert_eq!(custom["current"]["range"]["start"], json!([2024, 61]));
-    assert_eq!(custom["current"]["range"]["end"], json!([2024, 63]));
-    assert_eq!(custom["previous"]["range"]["start"], json!([2024, 58]));
-    assert_eq!(custom["previous"]["range"]["end"], json!([2024, 60]));
-    assert_eq!(custom["currencies"], json!([]));
-}
-
-#[tokio::test]
-async fn report_trend_returns_stable_empty_series_and_rejects_unsafe_queries() {
-    let (_temp, app) = app();
-    let response = app
-        .clone()
-        .oneshot(
-            Request::get("/api/v1/ledger/reports/trend?from=2026-07-01&to=2026-07-31")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let response = body(response).await;
-    assert_eq!(response["granularity"], "daily");
-    assert_eq!(response["currencies"], json!([]));
-
-    for path in [
-        "/api/v1/ledger/reports/trend?from=2026-07-31&to=2026-07-01",
-        "/api/v1/ledger/reports/trend?from=2026-07-01&to=2026-07-31&granularity=hourly",
-        "/api/v1/ledger/reports/compare?period=custom&from=2026-07-01",
-        "/api/v1/ledger/reports/compare?period=current_month&unexpected=value",
-    ] {
-        let response = app
-            .clone()
-            .oneshot(Request::get(path).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let response = body(response).await;
-        assert_eq!(response["code"], "validation_error");
-        assert_eq!(response["message"], "The request is invalid.");
-    }
-}
-
 #[tokio::test(flavor = "current_thread")]
 async fn sqlite_requests_complete_concurrently_off_the_async_executor() {
     let (_temp, app) = app();
@@ -715,26 +631,6 @@ async fn raw_query_is_bounded_before_percent_decoding() {
     let error = body(response).await;
     assert_eq!(error["code"], "uri_too_long");
     assert!(error["request_id"].is_string());
-}
-
-#[tokio::test]
-async fn summary_rejects_mixed_incomplete_and_invalid_selectors() {
-    let (_temp, app) = app();
-    for path in [
-        "/api/v1/ledger/reports/summary?year=2026&month=7&from=2026-07-01&to=2026-07-31",
-        "/api/v1/ledger/reports/summary?year=2026",
-        "/api/v1/ledger/reports/summary?from=2026-07-01",
-        "/api/v1/ledger/reports/summary?from=not-a-date&to=2026-07-31",
-    ] {
-        assert_eq!(
-            app.clone()
-                .oneshot(Request::get(path).body(Body::empty()).unwrap())
-                .await
-                .unwrap()
-                .status(),
-            StatusCode::BAD_REQUEST
-        );
-    }
 }
 
 #[tokio::test]

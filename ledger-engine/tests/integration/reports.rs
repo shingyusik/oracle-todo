@@ -6,14 +6,14 @@ use ledger_engine::application::doctor::{DoctorOptions, DoctorSeverity};
 use ledger_engine::application::error::LedgerError;
 use ledger_engine::application::export::ExportOptions;
 use ledger_engine::application::ports::Page;
-use ledger_engine::application::reports::{ReportPeriod, ReportRange, TrendGranularity, YearMonth};
+use ledger_engine::application::reports::YearMonth;
 use ledger_engine::application::service::LedgerService;
 use ledger_engine::application::transfers::{TransferCommand, TransferOperationKey};
 use ledger_engine::domain::{EntryType, Money, TransactionCategoryKind};
 use ledger_engine::infrastructure::sqlite::SqliteLedgerRepository;
 use rusqlite::Connection;
 use time::format_description::well_known::Rfc3339;
-use time::macros::{date, datetime};
+use time::macros::datetime;
 
 type TestService = LedgerService<SqliteLedgerRepository>;
 
@@ -96,221 +96,6 @@ fn monthly_summary_partitions_currencies_and_uses_type_direction() {
 }
 
 #[test]
-fn report_periods_derive_the_immediately_preceding_inclusive_range() {
-    assert_eq!(
-        ReportPeriod::CurrentMonth
-            .comparison_ranges(date!(2026 - 03 - 15))
-            .unwrap(),
-        (
-            ReportRange::new(date!(2026 - 03 - 01), date!(2026 - 03 - 31)).unwrap(),
-            ReportRange::new(date!(2026 - 02 - 01), date!(2026 - 02 - 28)).unwrap(),
-        )
-    );
-    assert_eq!(
-        ReportPeriod::PreviousMonth
-            .comparison_ranges(date!(2026 - 03 - 15))
-            .unwrap(),
-        (
-            ReportRange::new(date!(2026 - 02 - 01), date!(2026 - 02 - 28)).unwrap(),
-            ReportRange::new(date!(2026 - 01 - 01), date!(2026 - 01 - 31)).unwrap(),
-        )
-    );
-    assert_eq!(
-        ReportPeriod::CurrentYear
-            .comparison_ranges(date!(2024 - 08 - 15))
-            .unwrap(),
-        (
-            ReportRange::new(date!(2024 - 01 - 01), date!(2024 - 12 - 31)).unwrap(),
-            ReportRange::new(date!(2023 - 01 - 01), date!(2023 - 12 - 31)).unwrap(),
-        )
-    );
-    assert_eq!(
-        ReportPeriod::Custom(
-            ReportRange::new(date!(2024 - 03 - 01), date!(2024 - 03 - 03)).unwrap()
-        )
-        .comparison_ranges(date!(2026 - 03 - 15))
-        .unwrap(),
-        (
-            ReportRange::new(date!(2024 - 03 - 01), date!(2024 - 03 - 03)).unwrap(),
-            ReportRange::new(date!(2024 - 02 - 27), date!(2024 - 02 - 29)).unwrap(),
-        )
-    );
-}
-
-#[test]
-fn report_period_and_trend_boundaries_remain_calendar_aligned() {
-    for (period, current, previous) in [
-        (
-            ReportPeriod::CurrentMonth,
-            ReportRange::new(date!(2026 - 01 - 01), date!(2026 - 01 - 31)).unwrap(),
-            ReportRange::new(date!(2025 - 12 - 01), date!(2025 - 12 - 31)).unwrap(),
-        ),
-        (
-            ReportPeriod::PreviousMonth,
-            ReportRange::new(date!(2025 - 12 - 01), date!(2025 - 12 - 31)).unwrap(),
-            ReportRange::new(date!(2025 - 11 - 01), date!(2025 - 11 - 30)).unwrap(),
-        ),
-    ] {
-        assert_eq!(
-            period.comparison_ranges(date!(2026 - 01 - 15)).unwrap(),
-            (current, previous)
-        );
-    }
-
-    let mut seeded = seeded_service();
-    for (end, expected) in [
-        (date!(2026 - 03 - 03), TrendGranularity::Daily),
-        (date!(2026 - 03 - 04), TrendGranularity::Weekly),
-        (date!(2026 - 06 - 29), TrendGranularity::Weekly),
-        (date!(2026 - 06 - 30), TrendGranularity::Monthly),
-    ] {
-        assert_eq!(
-            seeded
-                .service
-                .trend(ReportRange::new(date!(2026 - 01 - 01), end).unwrap(), None,)
-                .unwrap()
-                .granularity,
-            expected
-        );
-    }
-
-    create_entry(
-        &mut seeded.service,
-        "2026-01-10",
-        "january expense",
-        "Bank",
-        Some("Food"),
-        EntryType::Expense,
-        100,
-        "KRW",
-    );
-    create_entry(
-        &mut seeded.service,
-        "2026-02-10",
-        "february income",
-        "Bank",
-        Some("Salary"),
-        EntryType::Income,
-        300,
-        "KRW",
-    );
-    let archived = create_entry(
-        &mut seeded.service,
-        "2026-01-20",
-        "archived expense",
-        "Bank",
-        Some("Food"),
-        EntryType::Expense,
-        999,
-        "KRW",
-    );
-    seeded.service.archive_entry(archived.id()).unwrap();
-
-    let monthly = seeded
-        .service
-        .trend(
-            ReportRange::new(date!(2026 - 01 - 01), date!(2026 - 02 - 28)).unwrap(),
-            Some(TrendGranularity::Monthly),
-        )
-        .unwrap();
-    assert_eq!(monthly.currencies[0].points[0].expense_minor, 100);
-    assert_eq!(monthly.currencies[0].points[1].income_minor, 300);
-}
-
-#[test]
-fn comparison_aligns_currencies_missing_from_either_period_with_zeroes() {
-    let mut seeded = seeded_service();
-    create_entry(
-        &mut seeded.service,
-        "2026-06-10",
-        "previous won",
-        "Bank",
-        Some("Food"),
-        EntryType::Expense,
-        1_000,
-        "KRW",
-    );
-    create_entry(
-        &mut seeded.service,
-        "2026-07-10",
-        "current dollars",
-        "Dollar card",
-        Some("Food"),
-        EntryType::Expense,
-        2_500,
-        "USD",
-    );
-
-    let comparison = seeded
-        .service
-        .compare(
-            ReportRange::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap(),
-            ReportRange::new(date!(2026 - 06 - 01), date!(2026 - 06 - 30)).unwrap(),
-        )
-        .unwrap();
-
-    assert_eq!(comparison.currencies.len(), 2);
-    assert_eq!(comparison.currencies[0].currency_code, "KRW");
-    assert_eq!(comparison.currencies[0].current.expense_minor, 0);
-    assert_eq!(comparison.currencies[0].previous.expense_minor, 1_000);
-    assert_eq!(comparison.currencies[1].currency_code, "USD");
-    assert_eq!(comparison.currencies[1].current.expense_minor, 2_500);
-    assert_eq!(comparison.currencies[1].previous.expense_minor, 0);
-}
-
-#[test]
-fn comparison_preserves_inactive_currency_precision_in_zero_aligned_rows() {
-    let mut seeded = seeded_service();
-    create_entry(
-        &mut seeded.service,
-        "2026-07-10",
-        "inactive dollars",
-        "Dollar card",
-        Some("Food"),
-        EntryType::Expense,
-        1_234,
-        "USD",
-    );
-    let usd_id = seeded
-        .service
-        .currencies_page(Page {
-            offset: 0,
-            limit: 10,
-        })
-        .unwrap()
-        .items
-        .into_iter()
-        .find(|currency| currency.code() == "USD")
-        .unwrap()
-        .id()
-        .to_string();
-    seeded
-        .service
-        .update_currency(
-            &usd_id,
-            UpdateCurrency {
-                active: Some(false),
-                actor: "test".to_string(),
-                ..UpdateCurrency::default()
-            },
-        )
-        .unwrap();
-
-    let comparison = seeded
-        .service
-        .compare(
-            ReportRange::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap(),
-            ReportRange::new(date!(2026 - 06 - 01), date!(2026 - 06 - 30)).unwrap(),
-        )
-        .unwrap();
-    let wire = serde_json::to_value(comparison).unwrap();
-
-    assert_eq!(wire["current"]["currencies"][0]["decimal_places"], 2);
-    assert_eq!(wire["currencies"][0]["current"]["decimal_places"], 2);
-    assert_eq!(wire["currencies"][0]["previous"]["decimal_places"], 2);
-}
-
-#[test]
 fn summary_fails_when_referenced_currency_metadata_is_missing_or_invalid() {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("ledger.sqlite");
@@ -344,7 +129,7 @@ fn summary_fails_when_referenced_currency_metadata_is_missing_or_invalid() {
     assert!(matches!(
         seeded
             .service
-            .summary(ReportRange::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap(),),
+            .monthly_summary(YearMonth::new(2026, 7).unwrap()),
         Err(LedgerError::Storage(_))
     ));
 
@@ -366,169 +151,8 @@ fn summary_fails_when_referenced_currency_metadata_is_missing_or_invalid() {
     assert!(matches!(
         seeded
             .service
-            .summary(ReportRange::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap(),),
+            .monthly_summary(YearMonth::new(2026, 7).unwrap()),
         Err(LedgerError::Storage(_))
-    ));
-}
-
-#[test]
-fn trend_separates_currencies_and_zero_fills_inclusive_daily_points() {
-    let mut seeded = seeded_service();
-    create_entry(
-        &mut seeded.service,
-        "2026-07-01",
-        "won income",
-        "Bank",
-        Some("Salary"),
-        EntryType::Income,
-        3_000,
-        "KRW",
-    );
-    create_entry(
-        &mut seeded.service,
-        "2026-07-03",
-        "won expense",
-        "Bank",
-        Some("Food"),
-        EntryType::Expense,
-        1_000,
-        "KRW",
-    );
-    create_entry(
-        &mut seeded.service,
-        "2026-07-02",
-        "dollar expense",
-        "Dollar card",
-        Some("Food"),
-        EntryType::Expense,
-        500,
-        "USD",
-    );
-
-    let trend = seeded
-        .service
-        .trend(
-            ReportRange::new(date!(2026 - 07 - 01), date!(2026 - 07 - 03)).unwrap(),
-            Some(TrendGranularity::Daily),
-        )
-        .unwrap();
-
-    assert_eq!(trend.granularity, TrendGranularity::Daily);
-    assert_eq!(trend.currencies.len(), 2);
-    assert_eq!(trend.currencies[0].currency_code, "KRW");
-    assert_eq!(trend.currencies[0].points.len(), 3);
-    assert_eq!(trend.currencies[0].points[0].income_minor, 3_000);
-    assert_eq!(trend.currencies[0].points[1].income_minor, 0);
-    assert_eq!(trend.currencies[0].points[2].expense_minor, 1_000);
-    assert_eq!(trend.currencies[1].currency_code, "USD");
-    assert_eq!(trend.currencies[1].points[1].expense_minor, 500);
-}
-
-#[test]
-fn trend_uses_clipped_calendar_buckets_auto_granularity_and_empty_series() {
-    let mut seeded = seeded_service();
-    create_entry(
-        &mut seeded.service,
-        "2026-01-31",
-        "january",
-        "Bank",
-        Some("Food"),
-        EntryType::Expense,
-        100,
-        "KRW",
-    );
-    create_entry(
-        &mut seeded.service,
-        "2026-02-02",
-        "monday",
-        "Bank",
-        Some("Salary"),
-        EntryType::Income,
-        300,
-        "KRW",
-    );
-
-    let weekly = seeded
-        .service
-        .trend(
-            ReportRange::new(date!(2026 - 01 - 31), date!(2026 - 02 - 08)).unwrap(),
-            Some(TrendGranularity::Weekly),
-        )
-        .unwrap();
-    assert_eq!(weekly.currencies[0].points[0].start, date!(2026 - 01 - 31));
-    assert_eq!(weekly.currencies[0].points[0].end, date!(2026 - 02 - 01));
-    assert_eq!(weekly.currencies[0].points[1].start, date!(2026 - 02 - 02));
-    assert_eq!(weekly.currencies[0].points[1].end, date!(2026 - 02 - 08));
-
-    let automatic = seeded
-        .service
-        .trend(
-            ReportRange::new(date!(2026 - 01 - 01), date!(2026 - 12 - 31)).unwrap(),
-            None,
-        )
-        .unwrap();
-    assert_eq!(automatic.granularity, TrendGranularity::Monthly);
-    assert_eq!(automatic.currencies[0].points.len(), 12);
-
-    let empty = seeded
-        .service
-        .trend(
-            ReportRange::new(date!(2025 - 01 - 01), date!(2025 - 01 - 31)).unwrap(),
-            None,
-        )
-        .unwrap();
-    assert!(empty.currencies.is_empty());
-}
-
-#[test]
-fn trend_allows_366_buckets_and_rejects_367_before_reading_entries() {
-    let directory = tempfile::tempdir().unwrap();
-    let database = directory.path().join("ledger.sqlite");
-    let seeded = seeded_service_at(&database);
-    let maximum = ReportRange::new(date!(2024 - 01 - 01), date!(2024 - 12 - 31)).unwrap();
-    assert!(
-        seeded
-            .service
-            .trend(maximum, Some(TrendGranularity::Daily))
-            .is_ok()
-    );
-
-    let connection = Connection::open(&database).unwrap();
-    connection
-        .execute(
-            "ALTER TABLE ledger_entries RENAME TO blocked_ledger_entries",
-            [],
-        )
-        .unwrap();
-    drop(connection);
-
-    let over_limit = ReportRange::new(date!(2024 - 01 - 01), date!(2025 - 01 - 01)).unwrap();
-    assert!(matches!(
-        seeded
-            .service
-            .trend(over_limit, Some(TrendGranularity::Daily)),
-        Err(LedgerError::Validation {
-            field: "date_range",
-            ..
-        })
-    ));
-}
-
-#[test]
-fn trend_rejects_directly_constructed_invalid_ranges() {
-    let seeded = seeded_service();
-    assert!(matches!(
-        seeded.service.trend(
-            ReportRange {
-                start: date!(2026 - 07 - 02),
-                end: date!(2026 - 07 - 01),
-            },
-            Some(TrendGranularity::Daily),
-        ),
-        Err(LedgerError::Validation {
-            field: "date_range",
-            ..
-        })
     ));
 }
 
@@ -767,7 +391,7 @@ fn summary_streams_more_than_one_hundred_thousand_entries() {
 
     let summary = seeded
         .service
-        .summary(ReportRange::new(date!(2026 - 07 - 01), date!(2026 - 07 - 31)).unwrap())
+        .monthly_summary(YearMonth::new(2026, 7).unwrap())
         .unwrap();
     assert_eq!(summary.currencies.len(), 1);
     assert_eq!(summary.currencies[0].entry_count, 100_001);

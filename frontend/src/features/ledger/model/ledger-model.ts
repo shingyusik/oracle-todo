@@ -184,49 +184,6 @@ export type LedgerTableLookups = Partial<Record<
   LedgerLookupOption[]
 >>;
 
-export type ReportRange = { start: string; end: string };
-export type CurrencySummary = {
-  currencyId: string;
-  currencyCode: string;
-  decimalPlaces: number;
-  incomeMinor: number;
-  expenseMinor: number;
-  netChangeMinor: number;
-  entryCount: number;
-};
-export type LedgerSummary = { range: ReportRange; currencies: CurrencySummary[] };
-export type BreakdownRow = CurrencySummary & {
-  referenceId: string | null;
-  name: string;
-};
-export type CurrencyComparison = {
-  currencyId: string;
-  currencyCode: string;
-  current: CurrencySummary;
-  previous: CurrencySummary;
-};
-export type LedgerComparison = {
-  current: LedgerSummary;
-  previous: LedgerSummary;
-  currencies: CurrencyComparison[];
-};
-export type TrendGranularity = "daily" | "weekly" | "monthly";
-export type TrendPoint = {
-  start: string;
-  end: string;
-  incomeMinor: number;
-  expenseMinor: number;
-};
-export type CurrencyTrend = {
-  currencyId: string;
-  currencyCode: string;
-  points: TrendPoint[];
-};
-export type LedgerTrend = {
-  range: ReportRange;
-  granularity: TrendGranularity;
-  currencies: CurrencyTrend[];
-};
 export type MasterPurgePreview = { confirmationId: string; recordType: string };
 
 export function mapLedgerEntry(value: unknown): LedgerEntry {
@@ -465,82 +422,6 @@ export function mapMasterPurgePreview(value: unknown): MasterPurgePreview {
   };
 }
 
-export function mapLedgerSummary(value: unknown): LedgerSummary {
-  const wire = record(value, "ledger summary");
-  const range = record(wire.range, "ledger summary.range");
-  return {
-    range: {
-      start: (Array.isArray(range.start) ? ordinalDate : isoDate)(range.start, "ledger summary.range.start"),
-      end: (Array.isArray(range.end) ? ordinalDate : isoDate)(range.end, "ledger summary.range.end"),
-    },
-    currencies: array(wire.currencies, "ledger summary.currencies")
-      .map(mapCurrencySummary),
-  };
-}
-
-export function mapBreakdown(value: unknown): BreakdownRow[] {
-  return array(value, "ledger breakdown").map((item) => {
-    const wire = record(item, "ledger breakdown row");
-    return {
-      ...mapCurrencySummary(wire),
-      referenceId: nullableString(wire.reference_id, "ledger breakdown row.reference_id"),
-      name: nonEmptyString(wire.name, "ledger breakdown row.name"),
-    };
-  });
-}
-
-export function mapLedgerComparison(value: unknown): LedgerComparison {
-  const wire = record(value, "ledger comparison");
-  return {
-    current: mapOrdinalLedgerSummary(wire.current, "ledger comparison.current"),
-    previous: mapOrdinalLedgerSummary(wire.previous, "ledger comparison.previous"),
-    currencies: array(wire.currencies, "ledger comparison.currencies").map((item) => {
-      const currency = record(item, "ledger comparison currency");
-      return {
-        currencyId: id(currency.currency_id, "ledger comparison currency.currency_id"),
-        currencyCode: nonEmptyString(
-          currency.currency_code,
-          "ledger comparison currency.currency_code",
-        ),
-        current: mapCurrencySummary(currency.current),
-        previous: mapCurrencySummary(currency.previous),
-      };
-    }),
-  };
-}
-
-export function mapLedgerTrend(value: unknown): LedgerTrend {
-  const wire = record(value, "ledger trend");
-  const range = record(wire.range, "ledger trend.range");
-  return {
-    range: {
-      start: ordinalDate(range.start, "ledger trend.range.start"),
-      end: ordinalDate(range.end, "ledger trend.range.end"),
-    },
-    granularity: trendGranularity(wire.granularity),
-    currencies: array(wire.currencies, "ledger trend.currencies").map((item) => {
-      const currency = record(item, "ledger trend currency");
-      return {
-        currencyId: id(currency.currency_id, "ledger trend currency.currency_id"),
-        currencyCode: nonEmptyString(
-          currency.currency_code,
-          "ledger trend currency.currency_code",
-        ),
-        points: array(currency.points, "ledger trend currency.points").map((point) => {
-          const wirePoint = record(point, "ledger trend point");
-          return {
-            start: ordinalDate(wirePoint.start, "ledger trend point.start"),
-            end: ordinalDate(wirePoint.end, "ledger trend point.end"),
-            incomeMinor: unsignedInteger(wirePoint.income_minor, "ledger trend point.income_minor"),
-            expenseMinor: unsignedInteger(wirePoint.expense_minor, "ledger trend point.expense_minor"),
-          };
-        }),
-      };
-    }),
-  };
-}
-
-
 export function mapPage<T>(
   value: unknown,
   mapItem: (item: unknown) => T,
@@ -552,79 +433,6 @@ export function mapPage<T>(
       ? null
       : rangeInteger(wire.next_offset, "page.next_offset", 0, 4_294_967_295),
   };
-}
-
-function mapCurrencySummary(value: unknown): CurrencySummary {
-  const wire = record(value, "currency summary");
-  return {
-    currencyId: id(wire.currency_id, "currency summary.currency_id"),
-    currencyCode: nonEmptyString(wire.currency_code, "currency summary.currency_code"),
-    decimalPlaces: rangeInteger(
-      wire.decimal_places,
-      "currency summary.decimal_places",
-      0,
-      18,
-    ),
-    incomeMinor: unsignedInteger(wire.income_minor, "currency summary.income_minor"),
-    expenseMinor: unsignedInteger(wire.expense_minor, "currency summary.expense_minor"),
-    netChangeMinor: safeInteger(wire.net_change_minor, "currency summary.net_change_minor"),
-    entryCount: unsignedInteger(wire.entry_count, "currency summary.entry_count"),
-  };
-}
-
-function mapOrdinalLedgerSummary(value: unknown, field: string): LedgerSummary {
-  const wire = record(value, field);
-  const range = record(wire.range, `${field}.range`);
-  return {
-    range: {
-      start: ordinalDate(range.start, `${field}.range.start`),
-      end: ordinalDate(range.end, `${field}.range.end`),
-    },
-    currencies: array(wire.currencies, `${field}.currencies`).map(mapCurrencySummary),
-  };
-}
-
-function ordinalDate(value: unknown, field: string): string {
-  const [year, ordinal, ...rest] = array(value, field);
-  if (rest.length > 0) return invalidDate(field);
-  const validYear = safeInteger(year, field);
-  const validOrdinal = safeInteger(ordinal, field);
-  if (validYear < 0 || validYear > 9999 || validOrdinal < 1 || validOrdinal > 366) {
-    return invalidDate(field);
-  }
-  const date = new Date(0);
-  const yearStart = new Date(0);
-  date.setUTCFullYear(validYear, 0, validOrdinal);
-  yearStart.setUTCFullYear(validYear, 0, 1);
-  if (
-    date.getUTCFullYear() !== validYear
-    || date.getUTCMonth() > 11
-    || date.getUTCDate() < 1
-    || validOrdinal !== Math.floor(
-      (date.getTime() - yearStart.getTime()) / 86_400_000,
-    ) + 1
-  ) return invalidDate(field);
-  return isoDate(
-    `${String(validYear).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`,
-    field,
-  );
-}
-
-function invalidDate(field: string): never {
-  try {
-    isoDate("", field);
-  } catch (cause) {
-    throw cause;
-  }
-  throw new Error("unreachable");
-}
-
-function trendGranularity(value: unknown): TrendGranularity {
-  const result = string(value, "ledger trend.granularity");
-  if (result !== "daily" && result !== "weekly" && result !== "monthly") {
-    return invalidDate("ledger trend.granularity");
-  }
-  return result;
 }
 
 function entryType(value: unknown): LedgerEntryType {
@@ -653,10 +461,6 @@ function categoryKindLabel(value: unknown): "Expense" | "Income" {
 
 function positiveInteger(value: unknown, field: string): number {
   return rangeInteger(value, field, 1, Number.MAX_SAFE_INTEGER);
-}
-
-function unsignedInteger(value: unknown, field: string): number {
-  return rangeInteger(value, field, 0, Number.MAX_SAFE_INTEGER);
 }
 
 function rangeInteger(value: unknown, field: string, min: number, max: number): number {

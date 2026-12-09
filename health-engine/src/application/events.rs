@@ -273,13 +273,6 @@ fn is_daily_metric(details: &HealthEventDetails) -> bool {
     }
 }
 
-/// Canonical identities shared by daily mutations, projections, and legacy inspection.
-pub(crate) fn canonical_daily_metric(event: &HealthEvent) -> bool {
-    event
-        .details()
-        .is_ok_and(|details| validate_daily_details(&details).is_ok())
-        && event.note().is_none()
-}
 fn validate_daily_details(details: &HealthEventDetails) -> HealthResult<()> {
     let valid = match details {
         HealthEventDetails::Weight(a) => {

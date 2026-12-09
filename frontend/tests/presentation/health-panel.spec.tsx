@@ -113,10 +113,6 @@ const loadedState: HealthState = {
   dietStatus: "loaded",
   dietError: null,
   dietEntries: [diet],
-  reportStatus: "idle",
-  reportError: null,
-  report: null,
-  reportSelection: { preset: 30 },
 };
 
 function controller(state: HealthState = loadedState): HealthController {
@@ -153,8 +149,6 @@ function controller(state: HealthState = loadedState): HealthController {
     refreshMedication: vi.fn(),
     refreshBowel: vi.fn(),
     refreshDiet: vi.fn(),
-    runReports: vi.fn().mockResolvedValue(true),
-    retryReports: vi.fn().mockResolvedValue(true),
     createDiet: vi.fn(),
     updateDiet: vi.fn(),
     archiveDiet: vi.fn(),
@@ -322,15 +316,12 @@ describe("HealthPanel", () => {
     view.unmount();
   });
 
-  it("mounts Reports with one default 30-day request", async () => {
+  it("does not render a Reports view", () => {
     const health = controller();
     render(<HealthPanel controller={health} leafTabId={"reports" as never} />);
 
-    expect(await screen.findByRole("heading", { name: "Reports" })).toBeInTheDocument();
-    await waitFor(() => expect(health.runReports).toHaveBeenCalledOnce());
-    expect(health.runReports).toHaveBeenCalledWith({ preset: 30 });
-    expect(screen.queryByRole("heading", { name: "Timeline" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Trends" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Reports" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Diet" })).toBeInTheDocument();
   });
 
 
@@ -1195,18 +1186,6 @@ describe("HealthPanel", () => {
     for (const scope of ["health.bowel", "health.medication", "health.metrics"] as const) {
       expect(result.current.tablePage(scope)).toBe(unaffected[scope]);
     }
-  });
-
-  it("keeps the Reports error behavior unchanged", async () => {
-    vi.spyOn(healthApi, "reports").mockRejectedValue(new Error("Report unavailable"));
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 200 })));
-    const { result } = renderHook(() => useHealthController());
-
-    await act(async () => {
-      expect(await result.current.runReports({ preset: 30 })).toBe(false);
-    });
-
-    expect(result.current.state.reportError).toBe("Report unavailable");
   });
 
   it.each(["old-first", "new-first"] as const)(

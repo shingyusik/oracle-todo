@@ -4,7 +4,6 @@ use time::{Date, OffsetDateTime};
 use crate::application::error::{HealthError, HealthResult};
 use crate::application::media::validate_media_relative_path;
 use crate::application::queries::HealthRecord;
-use crate::application::reports::ReportRecords;
 use crate::application::retention::RetentionRows;
 use crate::application::table::{HealthTableQuery, HealthTableRow, TableGroupSummary, TablePage};
 use crate::domain::{DietEntry, HealthCategory, HealthEvent, HealthRecordId, MetricKey};
@@ -355,12 +354,6 @@ pub(crate) trait HealthReadRepository: HealthRepository {
     fn list_recent_audit_activity(&self, limit: u16) -> HealthResult<Vec<AuditActivity>>;
     fn list_pending_media(&self, page: Page) -> HealthResult<Vec<MediaFileRecord>>;
     fn records(&self, page: Page) -> HealthResult<Vec<HealthRecord>>;
-    fn report_records(
-        &self,
-        start_inclusive: OffsetDateTime,
-        end_inclusive: OffsetDateTime,
-        limit: u32,
-    ) -> HealthResult<ReportRecords>;
     fn retention_rows(&self) -> HealthResult<RetentionRows>;
 }
 

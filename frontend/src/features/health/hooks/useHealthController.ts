@@ -21,11 +21,6 @@ import type {
   HealthTableOccurrence,
 } from "@/features/health/model/health-model";
 import {
-  resolveHealthReportRange,
-  type HealthReport,
-  type HealthReportSelection,
-} from "@/features/health/model/health-reports";
-import {
   defaultHealthTableSettings,
   healthTableScopeIds,
   healthTableViewSettingsAdapter,
@@ -45,11 +40,6 @@ import {
 } from "@/features/workbench/model/table-view-tabs";
 
 export type LoadStatus = "idle" | "loading" | "loaded" | "error";
-type InFlightReport = {
-  generation: number;
-  raw: Promise<HealthReport>;
-  outcome: Promise<boolean>;
-};
 type HealthTableViewsState = Record<
   HealthTableScopeId,
   TableViewTabsState<PlannerTableSettings>
@@ -93,10 +83,6 @@ export type HealthState = {
   dietStatus: LoadStatus;
   dietError: string | null;
   dietEntries: DietEntry[];
-  reportStatus: LoadStatus;
-  reportError: string | null;
-  report: HealthReport | null;
-  reportSelection: HealthReportSelection;
   tableLookups?: Record<HealthTableScopeId, HealthTableLookups>;
 };
 
@@ -134,8 +120,6 @@ export type HealthController = {
   refreshMedication(): Promise<boolean>;
   refreshBowel(): Promise<boolean>;
   refreshDiet(): Promise<boolean>;
-  runReports(selection: HealthReportSelection): Promise<boolean>;
-  retryReports(): Promise<boolean>;
   createDiet(input: DietInput, image?: Blob): Promise<void>;
   updateDiet(id: string, input: DietUpdate, image?: Blob): Promise<void>;
   archiveDiet(id: string): Promise<void>;
@@ -164,10 +148,6 @@ const initialState: HealthState = {
   dietStatus: "idle",
   dietError: null,
   dietEntries: [],
-  reportStatus: "idle",
-  reportError: null,
-  report: null,
-  reportSelection: { preset: 30 },
   tableLookups: {
     "health.diet": {},
     "health.bowel": {},
@@ -264,10 +244,6 @@ export function useHealthController(): HealthController {
   const metricsGeneration = useRef(0);
   const inFlightMetricsRefresh = useRef<Promise<boolean> | null>(null);
   const latestMetricsOutcome = useRef<Promise<boolean> | null>(null);
-  const reportGeneration = useRef(0);
-  const inFlightReports = useRef(new Map<string, InFlightReport>());
-  const latestReportOutcome = useRef<Promise<boolean> | null>(null);
-  const reportSelection = useRef<HealthReportSelection>({ preset: 30 });
   tableViewsRef.current = tableViews;
   tablePagesRef.current = tablePages;
 
@@ -739,107 +715,8 @@ export function useHealthController(): HealthController {
     return outcomes.every(Boolean);
   }, [refreshScope]);
 
-  const runReports = useCallback((selection: HealthReportSelection): Promise<boolean> => {
-    reportSelection.current = selection;
-    const resolved = resolveHealthReportRange(selection, new Date());
-    if (!resolved.ok) {
-      ++reportGeneration.current;
-      const outcome = Promise.resolve(false);
-      latestReportOutcome.current = outcome;
-      if (mounted.current) {
-        setState((current) => ({
-          ...current,
-          reportStatus: "error",
-          reportError: "Choose a valid report date range.",
-          reportSelection: selection,
-        }));
-      }
-      return outcome;
-    }
-
-    const { start, end } = resolved.range;
-    const key = `${start}\u0000${end}`;
-    const existing = inFlightReports.current.get(key);
-    if (existing) {
-      if (mounted.current) {
-        setState((current) => ({
-          ...current,
-          reportStatus: "loading",
-          reportError: null,
-          reportSelection: selection,
-        }));
-      }
-      if (existing.generation === reportGeneration.current) return existing.outcome;
-      const generation = ++reportGeneration.current;
-      const outcome = settleReport(existing.raw, generation);
-      inFlightReports.current.set(key, { ...existing, generation, outcome });
-      latestReportOutcome.current = outcome;
-      return outcome;
-    }
-
-    const generation = ++reportGeneration.current;
-    if (mounted.current) {
-      setState((current) => ({
-        ...current,
-        reportStatus: "loading",
-        reportError: null,
-        reportSelection: selection,
-      }));
-    }
-    const raw = healthApi.reports({ from: start, to: end });
-    const request = settleReport(raw, generation);
-    latestReportOutcome.current = request;
-    inFlightReports.current.set(key, { generation, raw, outcome: request });
-    const clear = () => {
-      if (inFlightReports.current.get(key)?.raw === raw) inFlightReports.current.delete(key);
-    };
-    void raw.then(clear, clear);
-    return request;
-
-    async function settleReport(
-      rawReport: Promise<HealthReport>,
-      requestGeneration: number,
-    ): Promise<boolean> {
-      try {
-        const report = await rawReport;
-        if (requestGeneration !== reportGeneration.current) {
-          return latestReportOutcome.current ?? false;
-        }
-        if (mounted.current) {
-          setState((current) => ({
-            ...current,
-            reportStatus: "loaded",
-            reportError: null,
-            report,
-            reportSelection: reportSelection.current,
-          }));
-        }
-        return true;
-      } catch (error) {
-        if (requestGeneration !== reportGeneration.current) {
-          return latestReportOutcome.current ?? false;
-        }
-        if (mounted.current) {
-          setState((current) => ({
-            ...current,
-            reportStatus: "error",
-            reportError: errorMessage(error, "Health reports request failed"),
-            reportSelection: reportSelection.current,
-          }));
-        }
-        return false;
-      }
-    }
-  }, []);
-
-  const retryReports = useCallback(
-    () => runReports(reportSelection.current),
-    [runReports],
-  );
-
   useDataChanges("health", async () => {
     await refresh();
-    if (state.reportStatus !== "idle") await runReports(reportSelection.current);
   });
 
   const refreshMetrics = useCallback(() => refreshScope("health.metrics"), [refreshScope]);
@@ -1020,8 +897,6 @@ export function useHealthController(): HealthController {
     refreshMedication,
     refreshBowel,
     refreshDiet,
-    runReports,
-    retryReports,
     createDiet: (input, image) =>
       mutate(() => image
         ? healthApi.createDietWithImage({ image, metadata: input })

@@ -16,7 +16,7 @@ fn run(home: &std::path::Path, args: &[&str]) -> serde_json::Value {
 }
 
 #[test]
-fn health_reports_and_audit_read_records_without_writing() {
+fn health_audit_reads_records_without_writing() {
     let home = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_raven"))
         .args(["--home", home.path().to_str().unwrap(), "init"])
@@ -36,20 +36,6 @@ fn health_reports_and_audit_read_records_without_writing() {
         ],
     );
     let before = std::fs::read(home.path().join("health.sqlite")).unwrap();
-    let report = run(
-        home.path(),
-        &[
-            "health",
-            "reports",
-            "--from",
-            "2026-09-29",
-            "--to",
-            "2026-09-29",
-            "--format",
-            "json",
-        ],
-    );
-    assert_eq!(report["bowel"]["current_count"], 1);
     let audit = run(
         home.path(),
         &[
@@ -88,13 +74,22 @@ fn ledger_reads_do_not_create_a_store() {
 }
 
 #[test]
-fn health_reports_and_audit_are_available() {
-    for command in ["reports", "audit"] {
+fn health_audit_is_available_and_report_commands_are_removed() {
+    let output = Command::new(env!("CARGO_BIN_EXE_raven"))
+        .args(["health", "audit", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    for removed in [
+        ["health", "reports", "--help"],
+        ["ledger", "reports", "--help"],
+        ["ledger", "compare", "--help"],
+    ] {
         let output = Command::new(env!("CARGO_BIN_EXE_raven"))
-            .args(["health", command, "--help"])
+            .args(removed)
             .output()
             .unwrap();
-        assert!(output.status.success(), "{command}");
+        assert!(!output.status.success(), "{removed:?} should be removed");
     }
 }
 

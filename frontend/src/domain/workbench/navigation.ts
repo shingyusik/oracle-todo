@@ -11,14 +11,12 @@ export type PlannerTabId = "yearly" | "monthly" | "weekly" | "daily";
 export type LedgerTabId =
   | "transactions"
   | "accounts"
-  | "categories"
-  | "reports";
+  | "categories";
 export type HealthTabId =
   | "diet"
   | "bowel"
   | "medication"
-  | "health-metrics"
-  | "reports";
+  | "health-metrics";
 export type LeafTabId =
   | MainTabId
   | WorkspaceChildTabId
@@ -76,14 +74,12 @@ export const workbenchNavigation = {
     { id: "transactions", label: "Transactions" },
     { id: "accounts", label: "Accounts" },
     { id: "categories", label: "Categories" },
-    { id: "reports", label: "Reports" },
   ] satisfies NavigationTab<LedgerTabId>[],
   healthTabs: [
     { id: "diet", label: "Diet" },
     { id: "bowel", label: "Bowel" },
     { id: "medication", label: "Medication" },
     { id: "health-metrics", label: "Health Metrics" },
-    { id: "reports", label: "Reports" },
   ] satisfies NavigationTab<HealthTabId>[],
 } as const;
 
@@ -105,14 +101,12 @@ const ledgerLeafTabIds = new Set<WorkbenchTabId>([
   "transactions",
   "accounts",
   "categories",
-  "reports",
 ]);
 const healthLeafTabIds = new Set<WorkbenchTabId>([
   "diet",
   "bowel",
   "medication",
   "health-metrics",
-  "reports",
 ]);
 
 function createSelection(
@@ -214,12 +208,6 @@ export function resolveSelection(
 
   if (tabId === "planner") {
     return createSelection("todo", "yearly", false, true);
-  }
-
-  if (tabId === "reports") {
-    return currentSelection?.mainTabId === "ledger"
-      ? createSelection("ledger", "reports")
-      : createSelection("health", "reports");
   }
 
   if (ledgerLeafTabIds.has(tabId)) {

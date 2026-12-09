@@ -79,13 +79,6 @@ function controller(
         },
       ],
       balances: [],
-      reportStatus: "idle",
-      reportError: null,
-      reportSelection: { period: "current_month" },
-      comparison: null,
-      trend: null,
-      summary: null,
-      categoryBreakdown: [],
     },
     tableViewSaveError: null,
     retryTableViewSave: vi.fn(),
@@ -121,8 +114,6 @@ function controller(
     deactivateAccountCategory: vi.fn(),
     previewAccountCategoryPurge: vi.fn(),
     purgeAccountCategory: vi.fn(),
-    runReports: vi.fn(),
-    retryReports: vi.fn(),
     ...overrides,
   };
 }

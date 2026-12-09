@@ -151,9 +151,7 @@ Top-level groups:
 | `ledger account-category` | `create`, `update`, `list`, `purge` |
 | `ledger account` | `create`, `update`, `list` |
 | `ledger category` | `create`, `update`, `list` |
-| `ledger reports` | Summary or category report for an inclusive range |
 | `ledger balances` | Current account balances |
-| `ledger compare` | Compare an inclusive range with the preceding equal-length range |
 | `ledger audit` | Audit page for one record; alias `history` |
 | `ledger doctor` | Bounded read-only consistency diagnostics |
 | `ledger export` | Deterministic schema-v3 JSON export |
@@ -228,7 +226,6 @@ pagination; inactive records remain available for recovery without becoming acti
 | `health bowel` | same lifecycle |
 | `health medication` | same lifecycle |
 | `health metric` | `daily-upsert`, `list`, `show`, `archive`, `restore` |
-| `health reports` | Report for explicit inclusive `--from` and `--to` dates |
 | `health audit` | Paginated audit history for a record |
 | `health table` | `query --json <body>`, `lookups --scope <scope>` |
 
@@ -243,7 +240,6 @@ raven health medication add \
   --at 2026-07-31T08:00:00+09:00 --name Vitamin-D --dose 1 --unit tablet
 raven health metric daily-upsert \
   --json '[{"at":"2026-07-31T07:00:00+09:00","category":"weight","key":"body_weight","name":"Body weight","value":70.2,"unit":"kg"}]'
-raven health reports --from 2026-07-01 --to 2026-07-31 --format json
 raven health audit health_event <id> --limit 100 --format json
 ```
 

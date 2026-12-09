@@ -1,6 +1,6 @@
 ---
 name: raven-ledger
-description: "Raven Ledger의 거래, 계좌, 분류, 통화, 이체, 잔액과 보고서를 조회하거나 기록·수정·보관·복구할 때 사용한다. 일반 금융 조언이나 Raven 소스 개발에는 사용하지 않는다."
+description: "Raven Ledger의 거래, 계좌, 분류, 통화, 이체, 잔액을 조회하거나 기록·수정·보관·복구할 때 사용한다. 일반 금융 조언이나 Raven 소스 개발에는 사용하지 않는다."
 ---
 
 # Raven Ledger 작업
@@ -15,7 +15,7 @@ description: "Raven Ledger의 거래, 계좌, 분류, 통화, 이체, 잔액과 
 - `ledger table lookups --scope <scope>`로 UI 필터의 ID·이름을 확인한다. 생성 대상 기준 데이터는 account/currency/category/account-category list로 조회하고 거래 타입에 맞는 분류를 선택한다.
 - 기준 데이터 검색은 `--query`를 사용한다. `--include-inactive`는 복구·과거 확인용이며 비활성 항목을 새 거래의 활성 후보로 취급하지 않는다.
 - 보관 거래는 `entry list --include-archived --format json`으로 검색하고 반환된 레코드를 확인한다. `entry show`는 보관되지 않은 거래만 조회한다.
-- Reports·compare·balances·audit는 기존 레코드 읽기다. 조회·분석 요청 때문에 기준 데이터나 거래를 생성하지 않는다. `history`는 audit의 별칭이다.
+- Balances·audit는 기존 레코드 읽기다. 조회 요청 때문에 기준 데이터나 거래를 생성하지 않는다. `history`는 audit의 별칭이다.
 
 ## 기록과 변경
 
@@ -28,4 +28,4 @@ description: "Raven Ledger의 거래, 계좌, 분류, 통화, 이체, 잔액과 
 - 거래는 archive/restore, 기준 데이터는 active 플래그로 관리한다. Purge는 account-category만 지원한다. 삭제가 요청된 경우 preview의 영향과 confirmation ID를 확인하며, 보관 요청을 purge로 바꾸지 않는다.
 
 변경 뒤 거래 또는 이체 쌍을 다시 읽어 계좌·통화·금액·타입·생명주기 결과를 확인한다.
-기간 요약은 CLI 보고서를 사용하고 서로 다른 통화 금액을 그대로 합산하지 않는다.
+서로 다른 통화 금액을 그대로 합산하지 않는다.
