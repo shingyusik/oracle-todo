@@ -1028,7 +1028,6 @@ fn postpone_event_and_task_copy_external_source_to_follow_up() {
     assert_eq!(source.external_source(), Some(google_source()));
     assert_eq!(follow_up.external_source(), Some(google_source()));
     assert_eq!(follow_up.metadata["postponed_from"], event.id);
-
     let issue_source = linear_source("linear_issue", "issue-42");
     let task = service
         .propose_task(
@@ -1064,7 +1063,6 @@ fn external_source_ignores_malformed_metadata() {
         .insert("external_source".to_string(), serde_json::json!("oops"));
     assert_eq!(event.external_source(), None);
 }
-
 #[test]
 fn system_can_reopen_completed_project_while_user_and_agent_cannot() {
     let mut service = TodoService::in_memory();

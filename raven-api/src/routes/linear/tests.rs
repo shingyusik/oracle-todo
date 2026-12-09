@@ -154,6 +154,7 @@ fn test_ui_app() -> (TempDir, Router, String, Linear, SocketAddr) {
         UpdateSettings::compiled(),
         Arc::new(GithubReleases::new(None).unwrap()),
     );
+    let google_calendar = crate::GoogleCalendar::from_config(&config).unwrap();
     let app = ui_router_with_integrations(
         config,
         artifact,
@@ -162,6 +163,7 @@ fn test_ui_app() -> (TempDir, Router, String, Linear, SocketAddr) {
         None,
         updates,
         retention,
+        google_calendar,
         linear.clone(),
     )
     .unwrap();
@@ -412,8 +414,9 @@ async fn standalone_api_hides_connect_routes_and_mcp_never_exposes_linear() {
         auth: AuthMode::bearer(token.clone()),
     };
     let retention = Retention::from_config(&config);
+    let google_calendar = crate::GoogleCalendar::from_config(&config).unwrap();
     let linear = Linear::from_config(&config).unwrap();
-    let app = router_with_integrations(config, retention, linear).unwrap();
+    let app = router_with_integrations(config, retention, google_calendar, linear).unwrap();
 
     // Standalone API: GET status works, POST /connect returns 404.
     let res = app
@@ -461,6 +464,7 @@ async fn standalone_api_hides_connect_routes_and_mcp_never_exposes_linear() {
     let mcp_api = crate::build_router(
         mcp_config,
         crate::version::RELEASE_VERSION,
+        None,
         None,
         None,
         None,

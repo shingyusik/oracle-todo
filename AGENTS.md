@@ -66,6 +66,7 @@ npm --prefix npm/raven test
 - Home: `--home`, `RAVEN_HOME`, then `~/.raven`.
 - Layout: three SQLite files, `media/health/`, `logs/raven.log.jsonl(.1-.3)`,
   `maintenance/` (retention settings/state/lock), `backups/retention/<UTC stamp>/`, and
+  `integrations/google-calendar/` (sync settings/state/token/client, `sync.sqlite`, lock), and
   `integrations/linear/` (sync settings/state/token/client, `sync.sqlite`, `sync.lock`,
   `token.lock`).
 - Logs: `RAVEN_CONSOLE_LOG`, `RAVEN_FILE_LOG`, `RAVEN_LOG_MAX_BYTES`, `RAVEN_LOG_MAX_FILES`.
@@ -81,6 +82,11 @@ npm --prefix npm/raven test
 - Retention purge: `maintenance/retention.json` (default enabled, 30 days, `backup_keep` 3).
   `RAVEN_RETENTION=off` disables only the `raven ui`/`raven api` scheduler; manual
   API/CLI runs still work. Maintenance routes are not exposed via MCP.
+- Google Calendar sync (ToDo events only, ADR-0007): `RAVEN_GOOGLE_CALENDAR=off` disables only
+  the `raven ui`/`raven api` scheduler; manual sync still works. `RAVEN_GOOGLE_OAUTH_CLIENT_FILE`
+  overrides `integrations/google-calendar/oauth-client.json`; test-only loopback
+  `RAVEN_GOOGLE_API_URL`. Routes `/api/v1/integrations/google-calendar*` and
+  `raven google-calendar`; not exposed via MCP. Never call real Google in tests.
 - Linear sync (one-way Projects & Issues → Raven, ADR-0008): `RAVEN_LINEAR=off` disables only
   the `raven ui`/`raven api` scheduler; manual sync still works. `RAVEN_LINEAR_OAUTH_CLIENT_FILE`
   overrides `integrations/linear/oauth-client.json`; test-only loopback `RAVEN_LINEAR_API_URL`.
@@ -107,8 +113,9 @@ npm --prefix npm/raven test
 - Health database and `media/health` must be backed up together.
 - Dashboard reads must not create or migrate missing stores; domain failures stay isolated.
 - Do not expose API token/session values, image bytes, paths, SQL, or raw storage errors.
-- Never log or return Linear tokens, codes, `state`, client secrets, URLs/bodies, issue/project
-  titles, or emails. `token.json` and `oauth-client.json` are excluded from retention backups.
+- Never log or return Google or Linear tokens, codes, `state`, client secrets, URLs/bodies,
+  event/issue/project titles, or emails. `token.json` and `oauth-client.json` are excluded from
+  retention backups.
 - ToDo import is read-only source → temporary validated copy → no-clobber destination.
 
 ## Skills & Hooks

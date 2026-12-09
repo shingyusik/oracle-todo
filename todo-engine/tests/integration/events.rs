@@ -109,7 +109,6 @@ fn propose_with_reason_records_actor_and_reason() {
             Some("google_calendar_sync".to_string())
         )
     );
-
     system_project(&mut service);
     assert_eq!(
         last_event(&service),
@@ -190,7 +189,6 @@ fn archive_as_records_actor_and_reason() {
     service.archive(&other.id, None).unwrap();
     assert_eq!(last_event(&service).0, Actor::User);
 }
-
 #[test]
 fn complete_and_reopen_as_record_actor_and_reason() {
     let mut service = TodoService::in_memory();

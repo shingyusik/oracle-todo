@@ -1,8 +1,12 @@
-import { IconDatabase, IconSubtask } from "@tabler/icons-react";
+import { IconCalendar, IconDatabase, IconSubtask } from "@tabler/icons-react";
 import React from "react";
 
 import { workbenchCopy } from "@/design/copy";
 import { workbenchLayout } from "@/design/layout";
+import {
+  useGoogleCalendarRedirect,
+  type GoogleCalendarRedirectResult,
+} from "@/features/workbench/hooks/useGoogleCalendar";
 import {
   useLinearRedirect,
   type LinearRedirectResult,
@@ -11,6 +15,7 @@ import type {
   TableViewTarget,
   WorkbenchController,
 } from "@/features/workbench/model/workbench-model";
+import { GoogleCalendarDialog } from "@/features/workbench/ui/GoogleCalendarDialog";
 import { LinearDialog } from "@/features/workbench/ui/LinearDialog";
 import { MainPanel } from "@/features/workbench/ui/MainPanel";
 import {
@@ -37,12 +42,23 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
   const [retentionOpen, setRetentionOpen] = React.useState(false);
   const retentionButtonRef = React.useRef<HTMLButtonElement>(null);
   const retentionReturnFocusRef = React.useRef<HTMLElement | null>(null);
+  const [googleCalendar, setGoogleCalendar] = React.useState<{
+    redirectResult: GoogleCalendarRedirectResult | null;
+  } | null>(null);
+  const googleCalendarButtonRef = React.useRef<HTMLButtonElement>(null);
+  const googleCalendarReturnFocusRef = React.useRef<HTMLElement | null>(null);
   const [linear, setLinear] = React.useState<{
     redirectResult: LinearRedirectResult | null;
   } | null>(null);
   const linearButtonRef = React.useRef<HTMLButtonElement>(null);
   const linearReturnFocusRef = React.useRef<HTMLElement | null>(null);
   useModalIsolation(navigationRef, mobile && navigationOpen, "shell");
+  useGoogleCalendarRedirect((redirectResult) => {
+    googleCalendarReturnFocusRef.current = mobile
+      ? navigationToggleRef.current
+      : googleCalendarButtonRef.current;
+    setGoogleCalendar({ redirectResult });
+  });
   useLinearRedirect((redirectResult) => {
     linearReturnFocusRef.current = mobile
       ? navigationToggleRef.current
@@ -82,6 +98,14 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
       : retentionButtonRef.current;
     if (mobile) closeNavigation(false);
     setRetentionOpen(true);
+  }
+
+  function openGoogleCalendar() {
+    googleCalendarReturnFocusRef.current = mobile
+      ? navigationToggleRef.current
+      : googleCalendarButtonRef.current;
+    if (mobile) closeNavigation(false);
+    setGoogleCalendar({ redirectResult: null });
   }
 
   function openLinear() {
@@ -187,6 +211,15 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
             Data retention
           </button>
           <button
+            ref={googleCalendarButtonRef}
+            type="button"
+            className="sidebar-footer-item"
+            onClick={openGoogleCalendar}
+          >
+            <IconCalendar size={14} aria-hidden="true" />
+            Google Calendar
+          </button>
+          <button
             ref={linearButtonRef}
             type="button"
             className="sidebar-footer-item"
@@ -203,6 +236,13 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
         <RetentionSettingsDialog
           returnFocusRef={retentionReturnFocusRef}
           onClose={() => setRetentionOpen(false)}
+        />
+      ) : null}
+      {googleCalendar ? (
+        <GoogleCalendarDialog
+          returnFocusRef={googleCalendarReturnFocusRef}
+          redirectResult={googleCalendar.redirectResult}
+          onClose={() => setGoogleCalendar(null)}
         />
       ) : null}
       {linear ? (

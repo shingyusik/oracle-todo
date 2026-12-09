@@ -33,6 +33,10 @@ enum ErrorKind {
     Forbidden,
     UpdateInProgress,
     RetentionInProgress,
+    GoogleCalendar {
+        code: &'static str,
+        message: &'static str,
+    },
     Linear {
         code: &'static str,
         message: &'static str,
@@ -83,6 +87,13 @@ impl ApiError {
     pub(crate) fn retention_in_progress() -> Self {
         Self {
             kind: ErrorKind::RetentionInProgress,
+        }
+    }
+
+    /// 409 `google_calendar_*` state conflicts.
+    pub(crate) fn google_calendar(code: &'static str, message: &'static str) -> Self {
+        Self {
+            kind: ErrorKind::GoogleCalendar { code, message },
         }
     }
 
@@ -194,6 +205,9 @@ impl IntoResponse for ApiError {
                 "A retention run is already in progress.",
                 Map::new(),
             ),
+            ErrorKind::GoogleCalendar { code, message } => {
+                (StatusCode::CONFLICT, code, message, Map::new())
+            }
             ErrorKind::Linear { code, message } => {
                 (StatusCode::CONFLICT, code, message, Map::new())
             }
@@ -202,7 +216,7 @@ impl IntoResponse for ApiError {
                 (
                     StatusCode::BAD_GATEWAY,
                     "upstream_unavailable",
-                    "The upstream service is unavailable.",
+                    "An upstream service is unavailable.",
                     Map::new(),
                 )
             }
