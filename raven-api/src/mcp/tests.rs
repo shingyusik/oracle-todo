@@ -1187,11 +1187,6 @@ fn tool_policy_matches_gateway_domain_and_media_rules() {
     assert!(!allowed(
         "raven_dashboard",
         json!({}),
-        &scopes("raven.todo.read raven.ledger.read")
-    ));
-    assert!(allowed(
-        "raven_dashboard",
-        json!({}),
         &scopes("raven.todo.read raven.ledger.read raven.health.read")
     ));
     assert!(!allowed(
@@ -1270,6 +1265,7 @@ async fn gateway_grant_with_six_scopes_lists_and_calls_read_and_write_tools_as_b
         .into_iter()
         .map(|spec| spec.tool.name.to_string())
         .collect();
+    assert!(!all.iter().any(|tool| tool == "raven_dashboard"));
     let headers = [
         ("cf-access-jwt-assertion", token.as_str()),
         ("raven-scope-assertion", full.as_str()),
@@ -1285,7 +1281,6 @@ async fn gateway_grant_with_six_scopes_lists_and_calls_read_and_write_tools_as_b
     ];
     let tools = listed(&rpc_json(&app, &headers, "tools/list", json!({})).await);
     for name in [
-        "raven_dashboard",
         "todo_task_create",
         "todo_get",
         "ledger_entry_create",
@@ -1296,6 +1291,7 @@ async fn gateway_grant_with_six_scopes_lists_and_calls_read_and_write_tools_as_b
         assert!(tools.iter().any(|tool| tool == name), "{name}");
     }
     for name in [
+        "raven_dashboard",
         "ledger_export",
         "ledger_account_category_purge",
         "health_diet_image_get",
@@ -1380,7 +1376,7 @@ async fn direct_read_only_caller_is_limited_and_denials_log_no_credentials() {
     )
     .await;
     assert_eq!(options["result"]["isError"], false, "{options}");
-    for name in ["todo_task_create", "ledger_search", "raven_dashboard"] {
+    for name in ["todo_task_create", "ledger_search", "health_search"] {
         let denied = rpc_json(
             &app,
             &headers,
@@ -1394,6 +1390,21 @@ async fn direct_read_only_caller_is_limited_and_denials_log_no_credentials() {
             "Tool unavailable for this permission"
         );
     }
+    let unknown_dashboard = rpc_json(
+        &app,
+        &headers,
+        "tools/call",
+        json!({"name":"raven_dashboard","arguments":{}}),
+    )
+    .await;
+    assert_eq!(
+        unknown_dashboard["error"]["code"], -32602,
+        "{unknown_dashboard}"
+    );
+    assert_eq!(
+        unknown_dashboard["error"]["message"],
+        "Unknown tool; read tools/list"
+    );
     let gateway = access_token(Some(GATEWAY));
     let forged = format!("{}x", scope_assertion("raven.todo.read"));
     let response = rpc_as(

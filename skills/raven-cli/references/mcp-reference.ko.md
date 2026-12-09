@@ -281,7 +281,6 @@ Raven은 검증된 Access JWT의 `common_name` claim으로 호출자를 식별�
 | --- | --- |
 | `<domain>` 조회: search, choices, get, list, history, audit, doctor | `raven.<domain>.read` |
 | `<domain>` 변경: create, update, transition, archive, restore, materialize, daily upsert | `raven.<domain>.write` |
-| `raven_dashboard` | 세 도메인 read scope 모두 |
 | `ledger_export` | `raven.ledger.read`, `raven.ledger.export` |
 | `ledger_account_category_purge_preview` / `_purge` | `raven.ledger.read` / `raven.ledger.write`, 그리고 `raven.ledger.purge` |
 | `health_diet_image_get` / `_create`, `_update` | `raven.health.read` / `raven.health.write`, 그리고 `raven.health.media` |

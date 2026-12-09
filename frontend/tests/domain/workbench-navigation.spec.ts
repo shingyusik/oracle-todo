@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  favoritePageIds,
+  favoritePageLabel,
+  isFavoritePageId,
   resolveInitialSelection,
   resolveSelection,
   toggleTodoGroupExpansion,
@@ -9,12 +12,12 @@ import {
 } from "@/domain/workbench/navigation";
 
 describe("workbench navigation", () => {
-  it("starts on dashboard", () => {
+  it("starts on daily under todo planner", () => {
     expect(resolveInitialSelection()).toEqual({
-      mainTabId: "dashboard",
-      leafTabId: "dashboard",
+      mainTabId: "todo",
+      leafTabId: "daily",
       workspaceExpanded: false,
-      plannerExpanded: false,
+      plannerExpanded: true,
       ledgerExpanded: false,
       healthExpanded: false,
     });
@@ -131,13 +134,23 @@ describe("workbench navigation", () => {
     });
   });
 
-  it("defines the expected top-level tabs", () => {
+  it("defines the expected top-level tabs without dashboard or favorites", () => {
     expect(workbenchNavigation.mainTabs.map((tab) => tab.id)).toEqual([
-      "dashboard",
       "todo",
       "ledger",
       "health",
     ]);
+  });
+
+  it("exposes all 17 leaf pages as favoritable", () => {
+    expect(favoritePageIds).toHaveLength(17);
+    expect(isFavoritePageId("daily")).toBe(true);
+    expect(isFavoritePageId("transactions")).toBe(true);
+    expect(isFavoritePageId("health-metrics")).toBe(true);
+    expect(isFavoritePageId("dashboard")).toBe(false);
+    expect(isFavoritePageId("favorites")).toBe(false);
+    expect(isFavoritePageId("todo")).toBe(false);
+    expect(favoritePageLabel("health-metrics")).toBe("Health Metrics");
   });
 
   it("opens domain parents at their first useful leaf", () => {

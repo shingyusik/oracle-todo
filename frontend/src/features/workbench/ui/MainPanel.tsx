@@ -10,17 +10,20 @@ import {
   IconPlus as Plus,
   IconArrowForwardUp as Redo2,
   IconDeviceFloppy as Save,
+  IconStar as Star,
+  IconStarFilled as StarFilled,
   IconTrash as Trash2,
   IconArrowBackUp as Undo2,
 } from "@tabler/icons-react";
 
-import type {
-  HealthTabId,
-  LeafTabId,
-  LedgerTabId,
-  WorkspaceChildTabId,
+import {
+  favoritePageLabel,
+  isFavoritePageId,
+  type HealthTabId,
+  type LeafTabId,
+  type LedgerTabId,
+  type WorkspaceChildTabId,
 } from "@/domain/workbench/navigation";
-import { DashboardPanel } from "@/features/dashboard/ui/DashboardPanel";
 import { useHealthController } from "@/features/health/hooks/useHealthController";
 import { HealthPanel } from "@/features/health/ui/HealthPanel";
 import { useLedgerController } from "@/features/ledger/hooks/useLedgerController";
@@ -150,39 +153,43 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
     );
   }
 
-  if (controller.selection.leafTabId === "dashboard") {
-    return (
-      <main className="main-panel">
-        <DashboardPanel controller={controller} />
-      </main>
-    );
-  }
+  const leafTabId = controller.selection.leafTabId;
+  const favoriteToggleBar = isFavoritePageId(leafTabId) ? (
+    <PageFavoriteBar
+      label={favoritePageLabel(leafTabId)}
+      isFavorite={controller.isFavoritePage(leafTabId)}
+      onToggle={() => controller.toggleFavoritePage(leafTabId)}
+    />
+  ) : null;
 
-  if (controller.selection.mainTabId === "ledger" && isLedgerPanel(controller.selection.leafTabId)) {
+  if (controller.selection.mainTabId === "ledger" && isLedgerPanel(leafTabId)) {
     return (
       <main className="main-panel">
+        {favoriteToggleBar}
         <LedgerWorkspace
-          leafTabId={controller.selection.leafTabId}
+          leafTabId={leafTabId}
           mutationEpoch={mutationEpochs?.ledger ?? 0}
         />
       </main>
     );
   }
 
-  if (controller.selection.mainTabId === "health" && isHealthPanel(controller.selection.leafTabId)) {
+  if (controller.selection.mainTabId === "health" && isHealthPanel(leafTabId)) {
     return (
       <main className="main-panel">
+        {favoriteToggleBar}
         <HealthWorkspace
-          leafTabId={controller.selection.leafTabId}
+          leafTabId={leafTabId}
           mutationEpoch={mutationEpochs?.health ?? 0}
         />
       </main>
     );
   }
 
-  if (isPlannerPanel(controller.selection.leafTabId)) {
+  if (isPlannerPanel(leafTabId)) {
     return (
       <main className="main-panel">
+        {favoriteToggleBar}
         <PlannerPanel controller={controller} />
       </main>
     );
@@ -190,8 +197,38 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
 
   return (
     <main className="main-panel">
+      {favoriteToggleBar}
       <WorkspaceItemsTable controller={controller} />
     </main>
+  );
+}
+
+function PageFavoriteBar({
+  label,
+  isFavorite,
+  onToggle,
+}: {
+  label: string;
+  isFavorite: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="page-favorite-bar">
+      <button
+        type="button"
+        className="page-favorite-toggle"
+        aria-pressed={isFavorite}
+        aria-label={isFavorite ? `Remove ${label} from favorites` : `Add ${label} to favorites`}
+        onClick={onToggle}
+      >
+        {isFavorite ? (
+          <StarFilled size={15} aria-hidden="true" />
+        ) : (
+          <Star size={15} aria-hidden="true" />
+        )}
+        <span>{isFavorite ? "Favorited" : "Favorite"}</span>
+      </button>
+    </div>
   );
 }
 
@@ -244,6 +281,11 @@ function DetailView({
   detailHistory,
 }: MainPanelProps & { detailHistory: DetailHistoryController }) {
   const item = controller.detailItem;
+  React.useEffect(() => {
+    if (controller.workspaceItems.allItems.length === 0) {
+      void controller.ensureTodoReferenceData?.();
+    }
+  }, [item?.id]);
   const detailLookups = item
     ? controller.todoTableLookups(workspaceScopeForItemType(item.type))
     : null;
@@ -4609,6 +4651,18 @@ function WorkspaceItemsTableContent({ controller }: MainPanelProps) {
     settings,
   });
 
+  const hasUnresolvedRelation = visibleItems.some((item) =>
+    (item.area_id && !relatedItems.areas[item.area_id]) ||
+    (item.project_id && !relatedItems.projects[item.project_id]) ||
+    (item.routine_id && !relatedItems.routines[item.routine_id]) ||
+    (item.parent_id && !relatedItems.goals[item.parent_id]),
+  );
+  useEffect(() => {
+    if (hasUnresolvedRelation) {
+      void controller.ensureTodoReferenceData?.();
+    }
+  }, [hasUnresolvedRelation]);
+
   useEffect(() => {
     void controller.ensureTodoTable(target);
     return () => controller.releaseTodoTable(target);
@@ -5753,9 +5807,12 @@ function goalPeriodColumn(): ItemColumn {
         label={`Period for ${item.title}`}
         horizon={item.horizon}
         scheduled={item.scheduled}
-        parentHorizon={workspaceItems.allItems.find(
-          (candidate) => candidate.id === item.parent_id && candidate.type === "goal",
-        )?.horizon}
+        parentHorizon={
+          (item.parent_id ? controller.resolveTodoItem?.(item.parent_id)?.horizon : undefined)
+          ?? workspaceItems.allItems.find(
+            (candidate) => candidate.id === item.parent_id && candidate.type === "goal",
+          )?.horizon
+        }
         onCommit={({ horizon, scheduled }) =>
           controller.patchWorkspaceItem(item.id, { horizon, scheduled })
         }

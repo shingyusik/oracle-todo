@@ -131,17 +131,6 @@ pub(crate) struct EntryViewRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct MonthlySummaryRecord {
-    pub currency_id: String,
-    pub currency_code: String,
-    pub decimal_places: u8,
-    pub income_minor: i64,
-    pub expense_minor: i64,
-    pub net_change_minor: i64,
-    pub entry_count: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct StoredRecord<T> {
     pub record: T,
     pub created_at: String,
@@ -422,7 +411,6 @@ pub(crate) trait LedgerReadRepository: LedgerRepository {
         ))
     }
     fn list_account_balance_records(&self, page: Page) -> LedgerResult<Vec<AccountBalanceRecord>>;
-    fn summarize_entries(&self, start: Date, end: Date) -> LedgerResult<Vec<MonthlySummaryRecord>>;
     fn begin_export_snapshot(&self) -> LedgerResult<Box<dyn LedgerExportSnapshot + '_>>;
     fn scan_diagnostic_rows(
         &self,

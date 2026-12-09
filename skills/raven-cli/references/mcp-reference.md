@@ -292,7 +292,6 @@ Each tool requires scopes; the mapping matches the gateway policy:
 | --- | --- |
 | `<domain>` reads: search, choices, get, list, history, audit, doctor | `raven.<domain>.read` |
 | `<domain>` writes: create, update, transition, archive, restore, materialize, daily upsert | `raven.<domain>.write` |
-| `raven_dashboard` | All three domain read scopes |
 | `ledger_export` | `raven.ledger.read`, `raven.ledger.export` |
 | `ledger_account_category_purge_preview` / `_purge` | `raven.ledger.read` / `raven.ledger.write`, plus `raven.ledger.purge` |
 | `health_diet_image_get` / `_create`, `_update` | `raven.health.read` / `raven.health.write`, plus `raven.health.media` |

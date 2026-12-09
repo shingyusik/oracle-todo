@@ -86,33 +86,14 @@ Messages are intentionally generic except for the authenticated ToDo detail exce
 `request_id` correlates an internal failure without exposing database paths, SQL, record
 contents, tokens, sessions, or arbitrary metadata.
 
-## Dashboard and preferences
+## Preferences
 
 | Method | Route | Behavior |
 | --- | --- | --- |
-| `GET` | `/api/v1/dashboard` | Combined ToDo, Ledger, Health, and recent activity |
 | `GET` | `/api/v1/preferences/:key` | Read namespaced presentation state |
 | `PUT` | `/api/v1/preferences/:key` | Store an object-valued preference |
 
-Preference keys are `planner.v1`, `workspace.views.v1`, `ledger.views.v1`, and `health.views.v1`. Preferences live in `todo.sqlite` and cannot mutate domain tables.
-
-Dashboard returns HTTP `200` even when one domain cannot load. Each `todo`, `ledger`, and
-`health` member is independently:
-
-```json
-{"status":"ok","data":{}}
-```
-
-or:
-
-```json
-{
-  "status":"error",
-  "code":"domain_unavailable",
-  "message":"This data is currently unavailable.",
-  "request_id":"uuid"
-}
-```
+Preference keys are `planner.v1`, `workspace.views.v1`, `workbench.favorites.v1`, `ledger.views.v1`, and `health.views.v1`. Preferences live in `todo.sqlite` and cannot mutate domain tables.
 
 ## ToDo routes
 

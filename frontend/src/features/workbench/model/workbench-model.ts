@@ -1,10 +1,10 @@
 import { workbenchCopy } from "@/design/copy";
 import type {
+  FavoritePageId,
   LeafTabId,
   WorkbenchSelection,
   WorkbenchTabId,
 } from "@/domain/workbench/navigation";
-import type { DashboardDestination } from "@/features/dashboard/model/dashboard-navigation";
 import type {
   PlannerFilterMode,
   PlannerFilterRule,
@@ -366,9 +366,12 @@ export type WorkbenchController = {
   ensureTodoReferenceData?: () => Promise<boolean>;
   resolveTodoItem?: (itemId: string) => WorkspaceItemModel | null;
   todoTableLookups: (scope: TodoTableScope) => TodoTableLookups | null;
+  favoritePages: readonly FavoritePageId[];
+  favoritesError: string | null;
+  isFavoritePage: (pageId: LeafTabId) => boolean;
+  toggleFavoritePage: (pageId: FavoritePageId) => void;
+  moveFavoritePage: (pageId: FavoritePageId, direction: -1 | 1) => void;
   selectTab: (tabId: WorkbenchTabId, mainTabId?: WorkbenchSelection["mainTabId"]) => void;
-  navigateDashboard: (destination: DashboardDestination) => void;
-  reloadDashboard: () => void;
   refreshTodoData?: () => Promise<void>;
   toggleWorkspaceExpansion: () => void;
   movePlannerPeriod: (direction: -1 | 1) => void;

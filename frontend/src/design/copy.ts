@@ -10,9 +10,6 @@ export const workbenchCopy = {
     closeLabel: "Close Raven navigation",
   },
   panels: {
-    dashboard: {
-      title: "Dashboard",
-    },
     todo: {
       title: "ToDo",
     },

@@ -63,22 +63,22 @@ async fn request(request: Request<Body>) -> (StatusCode, axum::http::HeaderMap, 
 #[tokio::test]
 async fn bearer_auth_rejects_missing_malformed_multiple_and_wrong_credentials() {
     let requests = [
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::AUTHORIZATION, "Basic abc")
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::AUTHORIZATION, "Bearer wrong-token-value")
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::AUTHORIZATION, format!("Bearer {TOKEN} extra"))
             .body(Body::empty())
             .unwrap(),
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
             .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
             .body(Body::empty())
@@ -99,13 +99,24 @@ async fn bearer_auth_rejects_missing_malformed_multiple_and_wrong_credentials() 
 #[tokio::test]
 async fn exact_bearer_token_passes_and_only_healthz_is_exempt() {
     let (status, _, _) = request(
-        Request::get("/api/v1/dashboard")
+        Request::get("/api/v1/preferences/planner.v1")
             .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
             .body(Body::empty())
             .unwrap(),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+
+    let dashboard_response = app()
+        .oneshot(
+            Request::get("/api/v1/dashboard")
+                .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dashboard_response.status(), StatusCode::NOT_FOUND);
 
     for uri in ["/healthz", "/healthz?probe=1"] {
         let (status, _, body) = request(Request::get(uri).body(Body::empty()).unwrap()).await;
@@ -131,7 +142,7 @@ async fn ui_session_mode_is_not_an_unauthenticated_fallback() {
     let missing = app
         .clone()
         .oneshot(
-            Request::get("/api/v1/dashboard")
+            Request::get("/api/v1/preferences/planner.v1")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -141,7 +152,7 @@ async fn ui_session_mode_is_not_an_unauthenticated_fallback() {
 
     let valid = app
         .oneshot(
-            Request::get("/api/v1/dashboard")
+            Request::get("/api/v1/preferences/planner.v1")
                 .header(header::COOKIE, "raven_session=session-verifier")
                 .body(Body::empty())
                 .unwrap(),

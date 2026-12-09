@@ -8,8 +8,8 @@
 - `todo.sqlite`, `ledger.sqlite`, and `health.sqlite` are independent sources of truth.
 - Every domain mutation goes through its application service and writes audit history.
 - CLI, HTTP and MCP are adapters; none may bypass service policy.
-- The UI Dashboard shows ToDo analytics. Ledger and Health Journal do not
-  have duplicate Overview or Reports/Analysis pages.
+- The UI exposes ToDo, Ledger, and Health Journal workspaces with a Favorites
+  section (`workbench.favorites.v1` preference) for pinning workspace pages.
 
 Read `README.md` and the relevant operations reference before changing schemas, commands,
 API behavior, or lifecycle policy.
@@ -22,11 +22,11 @@ do no I/O and never depend on another engine.
 | Package | Responsibility |
 | --- | --- |
 | `raven-cli` | Native `raven` binary, paths, logging, dispatch, import, API/UI/MCP startup |
-| `raven-api` | Auth, `/api/v1` composition, safe errors, Dashboard, UI session/static serving, MCP adapter |
+| `raven-api` | Auth, `/api/v1` composition, safe errors, UI session/static serving, MCP adapter |
 | `todo-engine` | ToDo item graph, recurrence, lifecycle, SQLite, reusable adapters |
 | `ledger-engine` | Money/master data, entries, transfers, balances, audit, SQLite |
 | `health-engine` | Diet/media, health events, record inspection, audit, SQLite |
-| `frontend` | Static ToDo Dashboard and ToDo/Ledger/Health workspaces |
+| `frontend` | Static Favorites and ToDo/Ledger/Health workspaces |
 | `backend` | Namespaced presentation preferences stored in `todo.sqlite` |
 
 ## Docs Map
@@ -103,7 +103,7 @@ npm --prefix npm/raven test
   against a live home for verification; use the preview endpoint or `--dry-run`.
 - `raven todo api` is unsupported; all HTTP access uses authenticated Raven API/UI routes.
 - Health database and `media/health` must be backed up together.
-- Dashboard reads must not create or migrate missing stores; domain failures stay isolated.
+- Preference and domain reads must not create or migrate missing stores.
 - Do not expose API token/session values, image bytes, paths, SQL, or raw storage errors.
 - Never log or return Google tokens, codes, `state`, client secrets, URLs/bodies, event titles,
   or emails. `token.json` and `oauth-client.json` are excluded from retention backups.

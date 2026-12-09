@@ -1,20 +1,7 @@
-use serde::Serialize;
-use time::Date;
-
 use super::{ServiceStore, TodoService, parse_day};
 use crate::application::error::{TodoError, TodoResult};
 use crate::application::ports::{ItemPageQuery, ItemPageScope, ListFilter, apply_list_filter};
 use crate::domain::{ItemStatus, ItemType, TodoItem, terminal_status};
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct TodoDashboardSummary {
-    pub active: u64,
-    pub today_completed: u64,
-    pub today_incomplete: u64,
-    pub today_missed: u64,
-    pub today_total: u64,
-    pub overdue: u64,
-}
 
 impl TodoService {
     pub fn item_history(
@@ -117,57 +104,4 @@ impl TodoService {
             ServiceStore::Persistent(store) => store.list_items(filter),
         }
     }
-
-    pub fn dashboard_summary(&mut self, today: Date) -> TodoResult<TodoDashboardSummary> {
-        let work = self
-            .list_items(ListFilter::default())?
-            .into_iter()
-            .filter(|item| matches!(item.item_type, ItemType::Task | ItemType::Event))
-            .filter(|item| {
-                matches!(
-                    item.status,
-                    ItemStatus::Active
-                        | ItemStatus::Waiting
-                        | ItemStatus::Paused
-                        | ItemStatus::Completed
-                        | ItemStatus::Missed
-                )
-            })
-            .collect::<Vec<_>>();
-        let today_work = work.iter().filter(|item| {
-            iso_day(item.scheduled.as_deref()) == Some(today)
-                || iso_day(item.due.as_deref()) == Some(today)
-        });
-        let mut summary = TodoDashboardSummary {
-            active: work
-                .iter()
-                .filter(|item| item.status == ItemStatus::Active)
-                .count() as u64,
-            today_completed: 0,
-            today_incomplete: 0,
-            today_missed: 0,
-            today_total: 0,
-            overdue: work
-                .iter()
-                .filter(|item| iso_day(item.scheduled.as_deref()).is_some_and(|date| date < today))
-                .count() as u64,
-        };
-        for item in today_work {
-            match item.status {
-                ItemStatus::Completed => summary.today_completed += 1,
-                ItemStatus::Active | ItemStatus::Waiting | ItemStatus::Paused => {
-                    summary.today_incomplete += 1;
-                }
-                ItemStatus::Missed => summary.today_missed += 1,
-                _ => {}
-            }
-        }
-        summary.today_total =
-            summary.today_completed + summary.today_incomplete + summary.today_missed;
-        Ok(summary)
-    }
-}
-
-fn iso_day(value: Option<&str>) -> Option<Date> {
-    parse_day(value?.get(..10)?).ok()
 }
