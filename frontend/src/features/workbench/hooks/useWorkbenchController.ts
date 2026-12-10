@@ -20,6 +20,7 @@ import {
 } from "@/features/favorites/api/favorites-api";
 import {
   moveFavoritePageInList,
+  moveFavoritePageToIndex,
   toggleFavoritePageList,
 } from "@/features/favorites/model/favorites-model";
 import {
@@ -1581,6 +1582,8 @@ export function useWorkbenchController(): WorkbenchController {
       updateFavoritePages((current) => toggleFavoritePageList(current, pageId)),
     moveFavoritePage: (pageId: FavoritePageId, direction: -1 | 1) =>
       updateFavoritePages((current) => moveFavoritePageInList(current, pageId, direction)),
+    moveFavoritePageToIndex: (pageId: FavoritePageId, targetIndex: number) =>
+      updateFavoritePages((current) => moveFavoritePageToIndex(current, pageId, targetIndex)),
     selectTab: (tabId: WorkbenchTabId, mainTabId?: WorkbenchSelection["mainTabId"]) => {
       pendingTaskCreation.current = false;
       const currentSelection = selectionStateRef.current;

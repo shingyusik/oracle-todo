@@ -1,4 +1,10 @@
-import { IconCalendar, IconDatabase, IconSubtask } from "@tabler/icons-react";
+import {
+  IconCalendar,
+  IconDatabase,
+  IconMenu2,
+  IconSubtask,
+  IconX,
+} from "@tabler/icons-react";
 import React from "react";
 
 import { workbenchCopy } from "@/design/copy";
@@ -148,7 +154,7 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
           aria-expanded={navigationOpen}
           onClick={() => setNavigationOpen(true)}
         >
-          Menu
+          <IconMenu2 size={20} aria-hidden="true" />
         </button>
       ) : null}
       {mobile && navigationOpen ? (
@@ -190,7 +196,7 @@ export function WorkbenchWireframe({ controller }: WorkbenchWireframeProps) {
               aria-label={workbenchCopy.navigation.closeLabel}
               onClick={() => closeNavigation()}
             >
-              Close
+              <IconX size={20} aria-hidden="true" />
             </button>
           ) : null}
         </div>

@@ -775,6 +775,14 @@ describe("useWorkbenchController", () => {
     await waitFor(() => expect(writes).toHaveLength(3));
     expect(writes[2]?.body).toEqual({ value: { pages: ["transactions", "daily"] } });
 
+    act(() => result.current.moveFavoritePageToIndex("daily", 0));
+    expect(result.current.favoritePages).toEqual(["daily", "transactions"]);
+    await waitFor(() => expect(writes).toHaveLength(4));
+    expect(writes[3]?.body).toEqual({ value: { pages: ["daily", "transactions"] } });
+    act(() => result.current.moveFavoritePageToIndex("transactions", 0));
+    expect(result.current.favoritePages).toEqual(["transactions", "daily"]);
+    await waitFor(() => expect(writes).toHaveLength(5));
+
     failNextWrite = true;
     act(() => result.current.toggleFavoritePage("diet"));
     expect(result.current.favoritePages).toEqual(["transactions", "daily", "diet"]);

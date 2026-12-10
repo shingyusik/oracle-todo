@@ -8,7 +8,9 @@ import {
   decodeFavoritePages,
   encodeFavoritePages,
   FAVORITES_PREFERENCE_URL,
+  favoriteDropIndex,
   moveFavoritePageInList,
+  moveFavoritePageToIndex,
   toggleFavoritePageList,
 } from "@/features/favorites/model/favorites-model";
 
@@ -59,6 +61,37 @@ describe("favorites model and api", () => {
       "daily",
       "transactions",
     ]);
+  });
+
+  it("moves a favorite page to a target index immutably and clamps out-of-range targets", () => {
+    const pages = ["daily", "transactions", "diet", "bowel"] as const;
+    expect(moveFavoritePageToIndex(pages, "diet", 0)).toEqual([
+      "diet", "daily", "transactions", "bowel",
+    ]);
+    expect(moveFavoritePageToIndex(pages, "daily", 3)).toEqual([
+      "transactions", "diet", "bowel", "daily",
+    ]);
+    expect(moveFavoritePageToIndex(pages, "transactions", 2)).toEqual([
+      "daily", "diet", "transactions", "bowel",
+    ]);
+    expect(moveFavoritePageToIndex(pages, "daily", -5)).toEqual([...pages]);
+    expect(moveFavoritePageToIndex(pages, "daily", 99)).toEqual([
+      "transactions", "diet", "bowel", "daily",
+    ]);
+    expect(moveFavoritePageToIndex(pages, "weekly", 0)).toEqual([...pages]);
+    expect(moveFavoritePageToIndex(pages, "diet", 2)).not.toBe(pages);
+  });
+
+  it("computes the final index for dropping a favorite before or after another", () => {
+    const pages = ["daily", "transactions", "diet", "bowel"] as const;
+    expect(favoriteDropIndex(pages, "diet", "daily", "before")).toBe(0);
+    expect(favoriteDropIndex(pages, "diet", "daily", "after")).toBe(1);
+    expect(favoriteDropIndex(pages, "daily", "diet", "before")).toBe(1);
+    expect(favoriteDropIndex(pages, "daily", "diet", "after")).toBe(2);
+    expect(favoriteDropIndex(pages, "daily", "bowel", "after")).toBe(3);
+    expect(favoriteDropIndex(pages, "diet", "diet", "after")).toBe(2);
+    expect(favoriteDropIndex(pages, "weekly", "diet", "after")).toBeNull();
+    expect(favoriteDropIndex(pages, "diet", "weekly", "after")).toBeNull();
   });
 
   it("loads favorites from GET preference endpoint and treats 404 as empty", async () => {

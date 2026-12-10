@@ -3540,11 +3540,14 @@ textarea::placeholder {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 40px;
+    width: 40px;
+    height: 40px;
+    padding: 0;
     border: 1px solid var(--color-hairline-light);
     border-radius: var(--radius-xs);
     background: var(--color-canvas-light);
     color: var(--color-ink);
+    cursor: pointer;
   }
 
   .workbench-nav-toggle {
@@ -3552,13 +3555,11 @@ textarea::placeholder {
     top: 12px;
     left: 12px;
     z-index: 70;
-    padding: 0 12px;
   }
 
   .workbench-nav-close {
     flex: 0 0 auto;
     margin-left: auto;
-    padding: 0 8px;
   }
 
   .workbench-nav-overlay {
@@ -3922,6 +3923,7 @@ textarea::placeholder {
 }
 
 .tree-sidebar-favorite-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -3939,35 +3941,69 @@ textarea::placeholder {
   white-space: nowrap;
 }
 
-.tree-sidebar-favorite-actions {
+.tree-sidebar-favorite-item[data-dragging="true"] {
+  opacity: 0.45;
+}
+
+.tree-sidebar-favorite-item[data-drop-position]::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 4px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-accent-strong);
+  pointer-events: none;
+}
+
+.tree-sidebar-favorite-item[data-drop-position="before"]::before {
+  top: -2px;
+}
+
+.tree-sidebar-favorite-item[data-drop-position="after"]::before {
+  bottom: -2px;
+}
+
+.tree-sidebar-favorite-drag-handle {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 2px;
-}
-
-.tree-sidebar-favorite-move {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
   width: 24px;
-  height: 24px;
+  height: 28px;
   padding: 0;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
   color: var(--color-text-muted);
-  cursor: pointer;
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.tree-sidebar-favorite-move:hover:not(:disabled) {
+.tree-sidebar-favorite-item:hover .tree-sidebar-favorite-drag-handle,
+.tree-sidebar-favorite-drag-handle:focus-visible,
+.tree-sidebar-favorites-list:has([data-dragging]) .tree-sidebar-favorite-drag-handle {
+  opacity: 1;
+}
+
+.tree-sidebar-favorite-drag-handle:hover {
   background: var(--color-surface-hover);
   color: var(--color-ink);
 }
 
-.tree-sidebar-favorite-move:disabled {
-  opacity: 0.35;
-  cursor: default;
+.tree-sidebar-favorite-drag-handle:active,
+.tree-sidebar-favorites-list:has([data-dragging]) .tree-sidebar-favorite-drag-handle {
+  cursor: grabbing;
+}
+
+@media (hover: none) {
+  .tree-sidebar-favorite-drag-handle {
+    opacity: 1;
+  }
 }
 
 .page-favorite-toggle {

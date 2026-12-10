@@ -371,6 +371,7 @@ export type WorkbenchController = {
   isFavoritePage: (pageId: LeafTabId) => boolean;
   toggleFavoritePage: (pageId: FavoritePageId) => void;
   moveFavoritePage: (pageId: FavoritePageId, direction: -1 | 1) => void;
+  moveFavoritePageToIndex: (pageId: FavoritePageId, targetIndex: number) => void;
   selectTab: (tabId: WorkbenchTabId, mainTabId?: WorkbenchSelection["mainTabId"]) => void;
   refreshTodoData?: () => Promise<void>;
   toggleWorkspaceExpansion: () => void;
