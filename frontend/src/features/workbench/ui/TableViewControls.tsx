@@ -97,8 +97,11 @@ const emptyOperators = new Set<PlannerFilterOperator>(["is_empty", "is_not_empty
 
 export function TableViewControls({
   adapter,
+  children,
 }: {
   adapter: TableViewControlsAdapter;
+  /** Page buttons placed after the built-in controls, spaced like the workspace Add button. */
+  children?: React.ReactNode;
 }): React.ReactElement {
   const [openDropdown, setOpenDropdown] = React.useState<TableViewDropdownKind | null>(null);
   const visibleFilterRules = visibleTableViewFilterRules(adapter);
@@ -298,6 +301,7 @@ export function TableViewControls({
             <Plus size={16} aria-hidden="true" />
           </button>
         ) : null}
+        {children}
         {openDropdown === "filter" ? (
           <TableViewControlMenuPortal
             triggerRef={filterTriggerRef}

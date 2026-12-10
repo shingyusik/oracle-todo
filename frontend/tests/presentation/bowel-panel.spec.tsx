@@ -503,10 +503,12 @@ describe("Bowel table workflow", () => {
     const health = panelController();
     render(<BowelPanelHarness controller={health} />);
     expect(screen.getByRole("tablist", { name: "Bowel views" })).toBeInTheDocument();
-    const actions = screen.getByRole("button", { name: "Add bowel entry" }).parentElement!;
+    const controls = screen.getByRole("group", { name: "Bowel controls" });
+    const actions = controls.parentElement!;
+    expect(actions).toHaveClass("page-title-page-actions");
+    expect(controls.lastElementChild).toBe(screen.getByRole("button", { name: "Add bowel entry" }));
     expect([...actions.children]).toEqual([
-      screen.getByRole("group", { name: "Bowel controls" }),
-      screen.getByRole("button", { name: "Add bowel entry" }),
+      controls,
       screen.getByRole("button", { name: "Archive selected bowel entries" }),
     ]);
     expect(screen.queryByRole("form")).toBeNull();

@@ -199,7 +199,8 @@ describe("MedicationPanel", () => {
     expect(screen.getByText("mg")).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /Open details for Vitamin D/ }))
       .toHaveAttribute("data-medication-row-id", event.id);
-    const actions = screen.getByRole("button", { name: "Add medication entry" }).parentElement!;
+    const actions = screen.getByRole("button", { name: "Add medication entry" })
+      .closest(".page-title-page-actions") as HTMLElement;
     expect(within(actions).getAllByRole("button")).toEqual([
       screen.getByRole("button", { name: "Filter Medication" }),
       screen.getByRole("button", { name: "Sort Medication" }),

@@ -1557,10 +1557,12 @@ describe("WorkbenchPageClient", () => {
       onAdd={vi.fn()} addButtonRef={React.createRef<HTMLButtonElement>()}
       onArchiveSelected={vi.fn()} archiveButtonRef={React.createRef<HTMLButtonElement>()}
       archiveDisabled />);
-    const dietActions = screen.getByRole("button", { name: "Add diet entry" }).parentElement!;
+    const dietControls = screen.getByRole("group", { name: "Diet controls" });
+    const dietActions = dietControls.parentElement!;
+    expect(dietActions).toHaveClass("page-title-page-actions");
+    expect(dietControls.lastElementChild).toBe(screen.getByRole("button", { name: "Add diet entry" }));
     expect([...dietActions.children]).toEqual([
-      screen.getByRole("group", { name: "Diet controls" }),
-      screen.getByRole("button", { name: "Add diet entry" }),
+      dietControls,
       screen.getByRole("button", { name: "Archive selected diet entries" }),
     ]);
     expect(screen.getByRole("tablist", { name: "Diet views" })).toBeInTheDocument();

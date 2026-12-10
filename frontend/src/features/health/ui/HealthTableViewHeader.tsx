@@ -70,34 +70,32 @@ export function HealthTableViewHeader({
   const archiveLabel = `Archive selected ${noun} entries`;
   return (
     <header className="workspace-table-header">
-      <PageTitleRow title={title} headingId={headingId} />
-      <div className="workspace-table-header-row ledger-table-header-row">
-        <TableViewTabs
-          scopeId={scope}
-          title={title}
-          controller={{
-            tabs: controller.tableTabs(scope),
-            isDirty: controller.tableIsDirty(scope),
-            select: (id) => controller.selectTableTab(scope, id),
-            save: () => controller.saveTableTab(scope),
-            create: (name) => controller.createTableTab(scope, name),
-            rename: (id, name) => controller.renameTableTab(scope, id, name),
-            requestDelete: (id) => controller.requestDeleteTableTab(scope, id),
-          }}
-        />
-        <div className="workspace-table-header-actions">
-          <TableViewControls adapter={adapter} />
-          <button ref={addButtonRef} className="items-toolbar-button button-primary" type="button"
+      <PageTitleRow title={title} headingId={headingId}>
+        <TableViewControls adapter={adapter}>
+          <button ref={addButtonRef} className="items-toolbar-button" type="button"
             aria-label={addLabel} title={addLabel} aria-haspopup="dialog" onClick={onAdd}>
             <Plus size={16} aria-hidden="true" />
           </button>
-          <button ref={archiveButtonRef} className="items-toolbar-button" type="button"
-            aria-label={archiveLabel} title={archiveLabel} disabled={archiveDisabled}
-            onClick={onArchiveSelected}>
-            <Trash2 size={16} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+        </TableViewControls>
+        <button ref={archiveButtonRef} className="items-toolbar-button" type="button"
+          aria-label={archiveLabel} title={archiveLabel} disabled={archiveDisabled}
+          onClick={onArchiveSelected}>
+          <Trash2 size={16} aria-hidden="true" />
+        </button>
+      </PageTitleRow>
+      <TableViewTabs
+        scopeId={scope}
+        title={title}
+        controller={{
+          tabs: controller.tableTabs(scope),
+          isDirty: controller.tableIsDirty(scope),
+          select: (id) => controller.selectTableTab(scope, id),
+          save: () => controller.saveTableTab(scope),
+          create: (name) => controller.createTableTab(scope, name),
+          rename: (id, name) => controller.renameTableTab(scope, id, name),
+          requestDelete: (id) => controller.requestDeleteTableTab(scope, id),
+        }}
+      />
       <TableViewActivePills adapter={adapter} />
     </header>
   );
