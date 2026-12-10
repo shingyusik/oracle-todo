@@ -428,4 +428,20 @@ describe("design system boundaries", () => {
     expect(source).not.toContain("react-datepicker");
     expect(source).not.toContain("@fullcalendar");
   });
+
+  it("scrolls the tree sidebar without overlapping the sidebar footer", async () => {
+    const styles = await readSource("src/styles/globals.css");
+    const sidebarBlock = cssBlockAt(styles, styles.indexOf(".tree-sidebar {"));
+    const sidebarChildrenBlock = cssBlockAt(
+      styles,
+      styles.indexOf(".tree-sidebar > * {"),
+    );
+    const footerBlock = cssBlockAt(styles, styles.indexOf(".sidebar-footer {"));
+
+    expect(sidebarBlock).toMatch(/min-height:\s*0;/);
+    expect(sidebarBlock).toMatch(/overflow-y:\s*auto;/);
+    expect(sidebarBlock).toMatch(/overscroll-behavior:\s*contain;/);
+    expect(sidebarChildrenBlock).toMatch(/flex-shrink:\s*0;/);
+    expect(footerBlock).toMatch(/background:\s*var\(--color-canvas-cream\);/);
+  });
 });
