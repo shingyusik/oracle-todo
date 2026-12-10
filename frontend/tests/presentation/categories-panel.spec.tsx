@@ -574,8 +574,10 @@ describe("CategoriesPanel", () => {
     render(<CategoriesPanel controller={categoriesController()} />);
 
     const tabs = screen.getByRole("tablist", { name: "Categories views" });
-    expect(tabs.parentElement).toHaveClass("workspace-table-header-row", "ledger-table-header-row");
+    const titleRow = screen.getByRole("heading", { name: "Categories" }).parentElement!;
+    expect(tabs.parentElement).toBe(titleRow.parentElement);
     const trigger = screen.getByRole("button", { name: "Add category" });
+    expect(titleRow.contains(trigger)).toBe(true);
     expect(screen.getByRole("button", { name: "Delete selected" })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /Archive|Restore|Purge/ })).toBeNull();
 

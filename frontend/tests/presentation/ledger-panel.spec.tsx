@@ -1516,11 +1516,9 @@ describe("LedgerPanel", () => {
     const add = screen.getByRole("button", { name: "Add transaction" });
     expect(add).toHaveClass("items-toolbar-button");
     expect(add).toHaveAttribute("aria-haspopup", "dialog");
-    expect(add.parentElement).toHaveClass("workspace-table-header-actions");
-    expect(add.parentElement?.firstElementChild).toHaveAttribute(
-      "aria-label",
-      "Transactions controls",
-    );
+    expect(add).not.toHaveClass("button-primary");
+    expect(add.parentElement).toHaveAttribute("aria-label", "Transactions controls");
+    expect(add.parentElement?.parentElement).toHaveClass("page-title-page-actions");
     expect(screen.getByText("No transactions yet.")).toBeInTheDocument();
   });
 
@@ -2159,56 +2157,48 @@ describe("LedgerPanel", () => {
     })).toBeNull();
   });
 
-  it("keeps Ledger tabs split from actions without changing the shared header alignment", async () => {
+  it("puts Ledger actions on the title row and leaves the view tabs alone below it", async () => {
     render(<LedgerPanel controller={controller()} />);
 
+    const heading = screen.getByRole("heading", { name: "Transactions" });
+    const titleRow = heading.parentElement!;
+    const header = titleRow.parentElement!;
     const tabs = screen.getByRole("tablist", { name: "Transactions views" });
     const add = screen.getByRole("button", { name: "Add transaction" });
     const remove = screen.getByRole("button", { name: "Archive selected transactions" });
-    const actions = add.parentElement!;
-    const row = actions.parentElement!;
-    expect(row).toHaveClass("workspace-table-header-row", "ledger-table-header-row");
-    expect(row.firstElementChild).toBe(tabs);
-    expect(actions).toHaveClass("workspace-table-header-actions");
-    expect([...actions.children]).toEqual([
-      screen.getByRole("group", { name: "Transactions controls" }),
-      add,
-      remove,
-    ]);
+    const controls = screen.getByRole("group", { name: "Transactions controls" });
+    const actions = controls.parentElement!;
+    expect(titleRow).toHaveClass("page-title-row");
+    expect(actions).toHaveClass("page-title-page-actions");
+    expect(titleRow.contains(actions)).toBe(true);
+    expect([...actions.children]).toEqual([controls, remove]);
+    expect(controls.lastElementChild).toBe(add);
+    expect(tabs.parentElement).toBe(header);
+    expect(tabs.contains(add)).toBe(false);
 
     const css = await fs.readFile(
       path.join(process.cwd(), "src/styles/globals.css"),
       "utf8",
     );
-    const sharedRule = css.match(/\.workspace-table-header-row\s*\{([^}]*)\}/)?.[1];
-    const ledgerRule = css.match(/\.ledger-table-header-row\s*\{([^}]*)\}/)?.[1];
-    expect(sharedRule).toContain("justify-content: flex-end;");
-    expect(ledgerRule).toContain("justify-content: space-between;");
+    expect(css).not.toMatch(/\.ledger-table-header-row\b/);
+    expect(css).not.toMatch(/\.workspace-table-header-row\b/);
+    expect(css).not.toMatch(/\.workspace-table-header-actions\b/);
   });
 
-  it("uses the Transactions header structure for Accounts", () => {
-    render(<LedgerPanel controller={controller()} leafTabId="accounts" />);
+  it.each([
+    { leafTabId: "accounts" as const, title: "Accounts", buttons: ["Account settings", "Add account", "Delete selected"] },
+    { leafTabId: "categories" as const, title: "Categories", buttons: ["Add category", "Delete selected"] },
+  ])("uses the Transactions header structure for $title", ({ leafTabId, title, buttons }) => {
+    render(<LedgerPanel controller={controller()} leafTabId={leafTabId} />);
 
-    const heading = screen.getByRole("heading", { name: "Accounts" });
-    const header = heading.closest("header")!;
-    const tabs = screen.getByRole("tablist", { name: "Accounts views" });
-    const row = tabs.parentElement!;
-    expect(row).toHaveClass("workspace-table-header-row", "ledger-table-header-row");
-    expect(within(header).getByRole("button", { name: "Account settings" })).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "Add account" })).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "Delete selected" })).toBeDisabled();
-  });
-
-  it("uses the Transactions header structure for Categories", () => {
-    render(<LedgerPanel controller={controller()} leafTabId="categories" />);
-
-    const heading = screen.getByRole("heading", { name: "Categories" });
-    const header = heading.closest("header")!;
-    const tabs = screen.getByRole("tablist", { name: "Categories views" });
-    const row = tabs.parentElement!;
-    expect(row).toHaveClass("workspace-table-header-row", "ledger-table-header-row");
-    expect(within(header).getByRole("button", { name: "Add category" })).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: "Delete selected" })).toBeDisabled();
+    const heading = screen.getByRole("heading", { name: title });
+    const titleRow = heading.closest(".page-title-row") as HTMLElement;
+    const tabs = screen.getByRole("tablist", { name: `${title} views` });
+    expect(tabs.parentElement).toBe(titleRow.parentElement);
+    for (const name of buttons) {
+      expect(within(titleRow).getByRole("button", { name })).toHaveClass("items-toolbar-button");
+    }
+    expect(within(titleRow).getByRole("button", { name: "Delete selected" })).toBeDisabled();
   });
 
   it("isolates a nested Ledger dialog without hiding its ancestors", async () => {

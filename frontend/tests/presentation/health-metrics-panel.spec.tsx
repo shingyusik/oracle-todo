@@ -581,7 +581,7 @@ describe("Health Metrics table", () => {
       onRetryRefresh={vi.fn()} />);
     expect(vi.mocked(health.tableSettings)).toHaveBeenCalledWith("health.metrics");
     expect(vi.mocked(health.tableTabs)).toHaveBeenCalledWith("health.metrics");
-    expect([...container.querySelectorAll(".workspace-table-header-actions button")]
+    expect([...container.querySelectorAll(".page-title-page-actions button")]
       .map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
         "Filter Health Metrics", "Sort Health Metrics", "Group Health Metrics",
         "Add health metrics entry", "Archive selected health metrics entries",

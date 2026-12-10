@@ -168,11 +168,101 @@ describe("sidebar favorites and page favorite toggle", () => {
     expect(within(titleRow).getByRole("button", { name: "Archive selected items" })).toBeInTheDocument();
   });
 
+  it("keeps workspace view tabs directly below the title row", async () => {
+    mockWorkbenchFetch({ initialFavorites: ["tasks"] });
+    render(<WorkbenchPageClient />);
+
+    const toggle = await screen.findByRole("button", { name: "Remove Tasks from favorites" });
+    const titleRow = toggle.closest(".page-title-row") as HTMLElement;
+    const tabs = screen.getByRole("tablist", { name: "Tasks views" });
+    expect(tabs.parentElement).toBe(titleRow.parentElement);
+    const controls = within(titleRow).getByRole("group", { name: "Tasks controls" });
+    expect(controls.parentElement).toHaveClass("page-title-page-actions");
+    expect(within(controls).getByRole("button", { name: "Add to Tasks" })).toHaveClass("items-toolbar-button");
+  });
+
+  it.each([
+    {
+      page: "transactions",
+      label: "Transactions",
+      buttons: [
+        "Filter Transactions", "Sort Transactions", "Group Transactions",
+        "Add transaction", "Archive selected transactions",
+      ],
+    },
+    {
+      page: "accounts",
+      label: "Accounts",
+      buttons: [
+        "Filter Accounts", "Sort Accounts", "Group Accounts",
+        "Account settings", "Add account", "Delete selected",
+      ],
+    },
+    {
+      page: "categories",
+      label: "Categories",
+      buttons: [
+        "Filter Categories", "Sort Categories", "Group Categories",
+        "Add category", "Delete selected",
+      ],
+    },
+    {
+      page: "diet",
+      label: "Diet",
+      buttons: ["Filter Diet", "Sort Diet", "Group Diet", "Add diet entry", "Archive selected diet entries"],
+    },
+    {
+      page: "bowel",
+      label: "Bowel",
+      buttons: ["Filter Bowel", "Sort Bowel", "Group Bowel", "Add bowel entry", "Archive selected bowel entries"],
+    },
+    {
+      page: "medication",
+      label: "Medication",
+      buttons: [
+        "Filter Medication", "Sort Medication", "Group Medication",
+        "Add medication entry", "Archive selected medication entries",
+      ],
+    },
+    {
+      page: "health-metrics",
+      label: "Health Metrics",
+      buttons: [
+        "Filter Health Metrics", "Sort Health Metrics", "Group Health Metrics",
+        "Add health metrics entry", "Archive selected health metrics entries",
+      ],
+    },
+  ])("puts $label toolbar buttons on the title row like workspace pages", async ({ page, label, buttons }) => {
+    mockWorkbenchFetch({ initialFavorites: [page] });
+    render(<WorkbenchPageClient />);
+
+    const toggle = await screen.findByRole("button", { name: `Remove ${label} from favorites` });
+    const titleRow = toggle.closest(".page-title-row") as HTMLElement;
+    await within(titleRow).findByRole("button", { name: buttons[0] });
+    expect(
+      [...titleRow.querySelectorAll("button")].map((button) => button.getAttribute("aria-label")),
+    ).toEqual([...buttons, `Remove ${label} from favorites`]);
+    for (const name of buttons) {
+      expect(within(titleRow).getByRole("button", { name })).not.toHaveClass("button-primary");
+    }
+    // Like the workspace "Add to ..." button, Add sits inside the controls group (same spacing).
+    const controls = within(titleRow).getByRole("group", { name: `${label} controls` });
+    const add = buttons.find((name) => name.startsWith("Add "))!;
+    expect(within(controls).getByRole("button", { name: add })).toHaveClass("items-toolbar-button");
+    expect(controls.lastElementChild).toBe(within(titleRow).getByRole("button", { name: add }));
+
+    const header = titleRow.parentElement as HTMLElement;
+    const tabs = screen.getByRole("tablist", { name: `${label} views` });
+    expect(header).toHaveClass("workspace-table-header");
+    expect(tabs.parentElement).toBe(header);
+    for (const name of buttons) {
+      expect(tabs.contains(within(titleRow).getByRole("button", { name }))).toBe(false);
+    }
+  });
+
   it.each([
     { page: "daily", label: "Daily", control: "Choose Daily date" },
     { page: "weekly", label: "Weekly", control: "Choose Weekly date" },
-    { page: "transactions", label: "Transactions", control: "Add transaction" },
-    { page: "diet", label: "Diet", control: "Add diet entry" },
   ])("keeps $label page controls below the title row", async ({ page, label, control }) => {
     mockWorkbenchFetch({ initialFavorites: [page] });
     render(<WorkbenchPageClient />);

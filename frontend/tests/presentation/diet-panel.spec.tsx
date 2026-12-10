@@ -705,15 +705,21 @@ describe("DietPanel table", () => {
     expect(screen.getByRole("checkbox", { name: /Select Bibimbap/ })).toBeChecked();
   });
 
-  it("places saved views left and Filter Sort Group Add Delete actions right", () => {
+  it("places Filter Sort Group Add Delete actions on the title row above the saved views", () => {
     render(<DietPanel controller={controller()} />);
     const tabs = screen.getByRole("tablist", { name: "Diet views" });
-    const actions = screen.getByRole("button", { name: "Add diet entry" }).parentElement!;
-    expect(actions).toHaveClass("workspace-table-header-actions");
-    expect(actions.parentElement?.firstElementChild).toBe(tabs);
+    const titleRow = screen.getByRole("heading", { name: "Diet" }).parentElement!;
+    const controls = screen.getByRole("group", { name: "Diet controls" });
+    const add = screen.getByRole("button", { name: "Add diet entry" });
+    const actions = controls.parentElement!;
+    expect(titleRow).toHaveClass("page-title-row");
+    expect(actions).toHaveClass("page-title-page-actions");
+    expect(titleRow.contains(actions)).toBe(true);
+    expect(tabs.parentElement).toBe(titleRow.parentElement);
+    expect(add).not.toHaveClass("button-primary");
+    expect(controls.lastElementChild).toBe(add);
     expect([...actions.children]).toEqual([
-      screen.getByRole("group", { name: "Diet controls" }),
-      screen.getByRole("button", { name: "Add diet entry" }),
+      controls,
       screen.getByRole("button", { name: "Archive selected diet entries" }),
     ]);
   });

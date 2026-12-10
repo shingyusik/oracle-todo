@@ -106,56 +106,52 @@ export function LedgerTableViewHeader({
   const resolvedArchiveLabel = archiveSelectedLabel ?? "Archive selected transactions";
 
   return (
-    <>
-      <header className="workspace-table-header">
-        <PageTitleRow title={title} headingId={headingId} />
-        <div className="workspace-table-header-row ledger-table-header-row">
-          {tableTabs}
-          <div className="workspace-table-header-actions">
-            <TableViewControls adapter={controlsAdapter} />
-            {isAccounts && onSettings ? (
-              <button
-                ref={settingsButtonRef as React.RefObject<HTMLButtonElement> | undefined}
-                className="items-toolbar-button"
-                type="button"
-                aria-haspopup="dialog"
-                aria-label={resolvedSettingsLabel}
-                title={resolvedSettingsLabel}
-                onClick={onSettings}
-              >
-                <Settings size={16} aria-hidden="true" />
-              </button>
-            ) : null}
-            {onAdd ? (
-              <button
-                ref={addButtonRef}
-                className="items-toolbar-button button-primary"
-                type="button"
-                aria-haspopup="dialog"
-                aria-label={resolvedAddLabel}
-                title={resolvedAddLabel}
-                onClick={onAdd}
-              >
-                <Plus size={16} aria-hidden="true" />
-              </button>
-            ) : null}
-            {onArchiveSelected ? (
-              <button
-                className="items-toolbar-button"
-                type="button"
-                aria-label={resolvedArchiveLabel}
-                title={resolvedArchiveLabel}
-                disabled={archiveDisabled}
-                onClick={onArchiveSelected}
-              >
-                <Trash2 size={16} aria-hidden="true" />
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <TableViewActivePills adapter={controlsAdapter} />
-      </header>
-    </>
+    <header className="workspace-table-header">
+      <PageTitleRow title={title} headingId={headingId}>
+        <TableViewControls adapter={controlsAdapter}>
+          {isAccounts && onSettings ? (
+            <button
+              ref={settingsButtonRef as React.RefObject<HTMLButtonElement> | undefined}
+              className="items-toolbar-button"
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={resolvedSettingsLabel}
+              title={resolvedSettingsLabel}
+              onClick={onSettings}
+            >
+              <Settings size={16} aria-hidden="true" />
+            </button>
+          ) : null}
+          {onAdd ? (
+            <button
+              ref={addButtonRef}
+              className="items-toolbar-button"
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={resolvedAddLabel}
+              title={resolvedAddLabel}
+              onClick={onAdd}
+            >
+              <Plus size={16} aria-hidden="true" />
+            </button>
+          ) : null}
+        </TableViewControls>
+        {onArchiveSelected ? (
+          <button
+            className="items-toolbar-button"
+            type="button"
+            aria-label={resolvedArchiveLabel}
+            title={resolvedArchiveLabel}
+            disabled={archiveDisabled}
+            onClick={onArchiveSelected}
+          >
+            <Trash2 size={16} aria-hidden="true" />
+          </button>
+        ) : null}
+      </PageTitleRow>
+      {tableTabs}
+      <TableViewActivePills adapter={controlsAdapter} />
+    </header>
   );
 }
 

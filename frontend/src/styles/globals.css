@@ -815,29 +815,6 @@ textarea::placeholder {
   gap: 8px;
 }
 
-.workspace-table-header-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.ledger-table-header-row {
-  justify-content: space-between;
-}
-
-.ledger-table-header-row > .table-view-tabs {
-  flex: 1 1 auto;
-}
-
-.workspace-table-header-actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-}
-
 .items-toolbar-button {
   display: inline-flex;
   align-items: center;
