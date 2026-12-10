@@ -2,8 +2,8 @@ import {
   IconCashBanknote as Banknote,
   IconCalendar as CalendarDays,
   IconChevronDown as ChevronDown,
-  IconChevronUp as ChevronUp,
   IconFolder as Folder,
+  IconGripVertical as GripVertical,
   IconHeartbeat as HeartPulse,
   IconListCheck as ListTodo,
   IconStar as Star,
@@ -13,11 +13,16 @@ import React from "react";
 import {
   favoritePageLabel,
   workbenchNavigation,
+  type FavoritePageId,
   type MainTabId,
   type NavigationTab,
   type WorkbenchSelection,
   type WorkbenchTabId,
 } from "@/domain/workbench/navigation";
+import {
+  favoriteDropIndex,
+  type FavoriteDropPosition,
+} from "@/features/favorites/model/favorites-model";
 import type { WorkbenchController } from "@/features/workbench/model/workbench-model";
 
 type TreeSidebarProps = {
@@ -26,6 +31,29 @@ type TreeSidebarProps = {
   mobile?: boolean;
   onNavigate?: () => void;
 };
+
+type FavoriteDropTarget = { pageId: FavoritePageId; position: FavoriteDropPosition };
+type FavoritePointerDrag = {
+  pageId: FavoritePageId;
+  pointerId: number;
+  startY: number;
+  active: boolean;
+};
+
+const FAVORITE_DRAG_THRESHOLD_PX = 4;
+
+/** Row under `clientY` (clamped to the first/last row) and which half of it the pointer is in. */
+function favoriteDropTargetAt(list: HTMLElement | null, clientY: number): FavoriteDropTarget | null {
+  const rows = list ? [...list.querySelectorAll<HTMLElement>("[data-favorite-id]")] : [];
+  if (rows.length === 0) return null;
+  const row =
+    rows.find((candidate) => clientY < candidate.getBoundingClientRect().bottom) ?? rows.at(-1)!;
+  const rect = row.getBoundingClientRect();
+  return {
+    pageId: row.dataset.favoriteId as FavoritePageId,
+    position: clientY > rect.top + rect.height / 2 ? "after" : "before",
+  };
+}
 
 type ExpandedTreeState = Omit<WorkbenchSelection, "mainTabId"> & {
   mainTabId: MainTabId | null;
@@ -37,7 +65,54 @@ export function TreeSidebar({
   mobile = false,
   onNavigate,
 }: TreeSidebarProps) {
-  const { selection, selectTab, favoritePages, favoritesError, moveFavoritePage } = controller;
+  const {
+    selection,
+    selectTab,
+    favoritePages,
+    favoritesError,
+    moveFavoritePage,
+    moveFavoritePageToIndex,
+  } = controller;
+  const favoritesListRef = React.useRef<HTMLUListElement>(null);
+  const favoriteDragRef = React.useRef<FavoritePointerDrag | null>(null);
+  const [draggedFavorite, setDraggedFavorite] = React.useState<FavoritePageId | null>(null);
+  const [favoriteDropTarget, setFavoriteDropTarget] = React.useState<FavoriteDropTarget | null>(null);
+  function endFavoriteDrag() {
+    favoriteDragRef.current = null;
+    setDraggedFavorite(null);
+    setFavoriteDropTarget(null);
+  }
+  function startFavoriteDrag(pageId: FavoritePageId, event: React.PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || !event.isPrimary) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    favoriteDragRef.current = { pageId, pointerId: event.pointerId, startY: event.clientY, active: false };
+  }
+  function moveFavoriteDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = favoriteDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.active) {
+      if (Math.abs(event.clientY - drag.startY) < FAVORITE_DRAG_THRESHOLD_PX) return;
+      drag.active = true;
+      setDraggedFavorite(drag.pageId);
+    }
+    const target = favoriteDropTargetAt(favoritesListRef.current, event.clientY);
+    setFavoriteDropTarget((current) =>
+      current?.pageId === target?.pageId && current?.position === target?.position ? current : target,
+    );
+  }
+  function finishFavoriteDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = favoriteDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const target = drag.active ? favoriteDropTargetAt(favoritesListRef.current, event.clientY) : null;
+    endFavoriteDrag();
+    if (!target) return;
+    const targetIndex = favoriteDropIndex(favoritePages, drag.pageId, target.pageId, target.position);
+    if (targetIndex !== null) moveFavoritePageToIndex(drag.pageId, targetIndex);
+  }
+  function cancelFavoriteDrag(event: React.PointerEvent<HTMLButtonElement>) {
+    if (favoriteDragRef.current?.pointerId === event.pointerId) endFavoriteDrag();
+  }
   const [expanded, setExpanded] = React.useState<ExpandedTreeState>(selection);
   React.useEffect(() => setExpanded(selection), [selection, mobile]);
   const tree: ExpandedTreeState = mobile ? expanded : selection;
@@ -91,12 +166,22 @@ export function TreeSidebar({
         {favoritePages.length === 0 ? (
           <p className="tree-sidebar-favorites-empty">No favorites yet</p>
         ) : (
-          <ul className="tree-sidebar-favorites-list">
-            {favoritePages.map((pageId, index) => {
+          <ul ref={favoritesListRef} className="tree-sidebar-favorites-list">
+            {favoritePages.map((pageId) => {
               const label = favoritePageLabel(pageId);
               const active = selection.leafTabId === pageId;
+              const dropPosition =
+                favoriteDropTarget?.pageId === pageId && draggedFavorite !== pageId
+                  ? favoriteDropTarget.position
+                  : undefined;
               return (
-                <li key={pageId} className="tree-sidebar-favorite-item">
+                <li
+                  key={pageId}
+                  className="tree-sidebar-favorite-item"
+                  data-favorite-id={pageId}
+                  data-dragging={draggedFavorite === pageId ? true : undefined}
+                  data-drop-position={dropPosition}
+                >
                   <button
                     type="button"
                     className="tree-sidebar-tab tree-sidebar-favorite-link"
@@ -109,26 +194,25 @@ export function TreeSidebar({
                   >
                     {label}
                   </button>
-                  <div className="tree-sidebar-favorite-actions">
-                    <button
-                      type="button"
-                      className="tree-sidebar-favorite-move"
-                      aria-label={`Move ${label} up`}
-                      disabled={index === 0}
-                      onClick={() => moveFavoritePage(pageId, -1)}
-                    >
-                      <ChevronUp size={14} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="tree-sidebar-favorite-move"
-                      aria-label={`Move ${label} down`}
-                      disabled={index === favoritePages.length - 1}
-                      onClick={() => moveFavoritePage(pageId, 1)}
-                    >
-                      <ChevronDown size={14} aria-hidden="true" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="tree-sidebar-favorite-drag-handle"
+                    aria-label={`Reorder ${label}`}
+                    title="Drag to reorder (Alt+Arrow keys)"
+                    onPointerDown={(event) => startFavoriteDrag(pageId, event)}
+                    onPointerMove={moveFavoriteDrag}
+                    onPointerUp={finishFavoriteDrag}
+                    onPointerCancel={cancelFavoriteDrag}
+                    onLostPointerCapture={cancelFavoriteDrag}
+                    onKeyDown={(event) => {
+                      if (!event.altKey) return;
+                      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                      event.preventDefault();
+                      moveFavoritePage(pageId, event.key === "ArrowUp" ? -1 : 1);
+                    }}
+                  >
+                    <GripVertical size={14} aria-hidden="true" />
+                  </button>
                 </li>
               );
             })}

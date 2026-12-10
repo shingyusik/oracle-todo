@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,36 @@ function jsonResponse(value: unknown, status = 200) {
     status,
     headers: { "content-type": "application/json" },
   });
+}
+
+const ROW_HEIGHT = 36;
+
+// jsdom has no layout or pointer capture: give favorite rows stacked rects and stub capture.
+function layoutFavoriteRows(region: HTMLElement) {
+  within(region).getAllByRole("listitem").forEach((row, index) => {
+    const top = index * ROW_HEIGHT;
+    vi.spyOn(row, "getBoundingClientRect").mockReturnValue({
+      top, bottom: top + ROW_HEIGHT, height: ROW_HEIGHT, left: 0, right: 200, width: 200, x: 0, y: top,
+      toJSON: () => ({}),
+    } as DOMRect);
+    const handle = row.querySelector<HTMLElement>(".tree-sidebar-favorite-drag-handle");
+    if (handle) {
+      handle.setPointerCapture = vi.fn();
+      handle.releasePointerCapture = vi.fn();
+    }
+  });
+}
+
+function pointerDrag(
+  handle: HTMLElement,
+  steps: number[],
+  options: { pointerType?: string; end?: "up" | "cancel" } = {},
+) {
+  const pointer = { pointerId: 7, pointerType: options.pointerType ?? "mouse", button: 0, isPrimary: true };
+  fireEvent.pointerDown(handle, { ...pointer, clientY: steps[0] });
+  for (const clientY of steps.slice(1)) fireEvent.pointerMove(handle, { ...pointer, clientY });
+  if (options.end === "cancel") fireEvent.pointerCancel(handle, pointer);
+  else if (options.end === "up") fireEvent.pointerUp(handle, { ...pointer, clientY: steps.at(-1) });
 }
 
 function mockWorkbenchFetch(options?: {
@@ -114,15 +144,40 @@ describe("sidebar favorites and page favorite toggle", () => {
         .map((item) => within(item).getAllByRole("button")[0]?.textContent);
 
     expect(getFavoriteLabels()).toEqual(["Daily", "Transactions"]);
-    expect(within(favoritesRegion).getByRole("button", { name: "Move Daily up" })).toBeDisabled();
-    expect(within(favoritesRegion).getByRole("button", { name: "Move Transactions down" })).toBeDisabled();
+    // Arrow buttons are replaced by a drag handle per favorite
+    expect(within(favoritesRegion).queryByRole("button", { name: /^Move .* (up|down)$/ })).toBeNull();
 
-    // Move Transactions up so it becomes the first favorite
-    await user.click(
-      within(favoritesRegion).getByRole("button", { name: "Move Transactions up" }),
-    );
+    // Drag Transactions' grip (pointer events) onto the top half of Daily
+    layoutFavoriteRows(favoritesRegion);
+    const rows = within(favoritesRegion).getAllByRole("listitem");
+    const transactionsHandle = within(favoritesRegion).getByRole("button", {
+      name: "Reorder Transactions",
+    });
+    expect(transactionsHandle).not.toHaveAttribute("draggable");
+    pointerDrag(transactionsHandle, [ROW_HEIGHT + 18, 20, 4]);
+    expect(transactionsHandle.setPointerCapture).toHaveBeenCalledWith(7);
+    expect(rows[1]).toHaveAttribute("data-dragging", "true");
+    expect(rows[0]).toHaveAttribute("data-drop-position", "before");
+    fireEvent.pointerUp(transactionsHandle, { pointerId: 7, pointerType: "mouse", clientY: 4 });
     expect(getFavoriteLabels()).toEqual(["Transactions", "Daily"]);
+    for (const row of within(favoritesRegion).getAllByRole("listitem")) {
+      expect(row).not.toHaveAttribute("data-drop-position");
+      expect(row).not.toHaveAttribute("data-dragging");
+    }
 
+    await waitFor(() =>
+      expect(savedWrites.at(-1)).toEqual(["transactions", "daily"]),
+    );
+
+    // Keyboard users can reorder from the drag handle with Alt+Arrow keys
+    const dailyHandle = within(favoritesRegion).getByRole("button", { name: "Reorder Daily" });
+    dailyHandle.focus();
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(getFavoriteLabels()).toEqual(["Daily", "Transactions"]);
+    expect(dailyHandle).toHaveFocus();
+    await waitFor(() => expect(savedWrites.at(-1)).toEqual(["daily", "transactions"]));
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    expect(getFavoriteLabels()).toEqual(["Transactions", "Daily"]);
     await waitFor(() =>
       expect(savedWrites.at(-1)).toEqual(["transactions", "daily"]),
     );
@@ -137,6 +192,49 @@ describe("sidebar favorites and page favorite toggle", () => {
     await user.click(screen.getByRole("button", { name: "Remove Daily from favorites" }));
     expect(getFavoriteLabels()).toEqual(["Transactions"]);
     await waitFor(() => expect(savedWrites.at(-1)).toEqual(["transactions"]));
+  });
+
+  it("reorders favorites with a touch drag on the grip and cancels cleanly", async () => {
+    const { savedWrites } = mockWorkbenchFetch({ initialFavorites: ["daily", "accounts", "diet"] });
+    render(<WorkbenchPageClient />);
+
+    const nav = screen.getByRole("navigation", { name: "Raven navigation" });
+    const favoritesRegion = within(nav).getByRole("region", { name: "Favorites" });
+    await within(favoritesRegion).findByRole("button", { name: "Reorder Diet" });
+    layoutFavoriteRows(favoritesRegion);
+    const labels = () =>
+      within(favoritesRegion)
+        .getAllByRole("listitem")
+        .map((item) => within(item).getAllByRole("button")[0]?.textContent);
+    const rows = within(favoritesRegion).getAllByRole("listitem");
+    const handle = within(favoritesRegion).getByRole("button", { name: "Reorder Daily" });
+    const selected = screen.getByRole("button", { name: "Remove Daily from favorites" });
+
+    // A tap on the grip without movement neither reorders nor navigates
+    pointerDrag(handle, [10], { pointerType: "touch", end: "up" });
+    expect(labels()).toEqual(["Daily", "Accounts", "Diet"]);
+    expect(rows[0]).not.toHaveAttribute("data-dragging");
+    expect(selected).toBeInTheDocument();
+
+    // Cancelled touch drag (e.g. the OS takes over) clears the indicator without saving
+    const writesBefore = savedWrites.length;
+    pointerDrag(handle, [10, 40, 2 * ROW_HEIGHT + 30], { pointerType: "touch", end: "cancel" });
+    expect(rows[2]).not.toHaveAttribute("data-drop-position");
+    expect(labels()).toEqual(["Daily", "Accounts", "Diet"]);
+    expect(savedWrites.length).toBe(writesBefore);
+
+    // Lower half of the last row drops after it; past the list end clamps to the last row
+    pointerDrag(handle, [10, 40, 2 * ROW_HEIGHT + 30], { pointerType: "touch" });
+    expect(rows[2]).toHaveAttribute("data-drop-position", "after");
+    expect(rows[0]).toHaveAttribute("data-dragging", "true");
+    fireEvent.pointerMove(handle, { pointerId: 7, pointerType: "touch", clientY: 500 });
+    expect(rows[2]).toHaveAttribute("data-drop-position", "after");
+    // Other pointers are ignored mid-drag
+    fireEvent.pointerUp(handle, { pointerId: 99, pointerType: "touch", clientY: 0 });
+    expect(rows[2]).toHaveAttribute("data-drop-position", "after");
+    fireEvent.pointerUp(handle, { pointerId: 7, pointerType: "touch", clientY: 500 });
+    expect(labels()).toEqual(["Accounts", "Diet", "Daily"]);
+    await waitFor(() => expect(savedWrites.at(-1)).toEqual(["accounts", "diet", "daily"]));
   });
 
   it.each(favoritePageIds.map((page) => ({ page, label: favoritePageLabel(page) })))(

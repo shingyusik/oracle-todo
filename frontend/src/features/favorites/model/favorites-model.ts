@@ -62,15 +62,42 @@ export function moveFavoritePageInList(
   direction: -1 | 1,
 ): FavoritePageId[] {
   const index = pages.indexOf(pageId);
+  const targetIndex = index + direction;
+  if (index < 0 || targetIndex < 0 || targetIndex >= pages.length) {
+    return [...pages];
+  }
+  return moveFavoritePageToIndex(pages, pageId, targetIndex);
+}
+
+export type FavoriteDropPosition = "before" | "after";
+
+export function moveFavoritePageToIndex(
+  pages: readonly FavoritePageId[],
+  pageId: FavoritePageId,
+  targetIndex: number,
+): FavoritePageId[] {
+  const index = pages.indexOf(pageId);
   if (index < 0) {
     return [...pages];
   }
-  const targetIndex = index + direction;
-  if (targetIndex < 0 || targetIndex >= pages.length) {
-    return [...pages];
-  }
-  const next = [...pages];
-  const [moved] = next.splice(index, 1);
-  next.splice(targetIndex, 0, moved);
+  const next = pages.filter((page) => page !== pageId);
+  const clamped = Math.min(Math.max(targetIndex, 0), next.length);
+  next.splice(clamped, 0, pageId);
   return next;
+}
+
+/** Final index of `pageId` after dropping it before/after `targetId`, or null if either is missing. */
+export function favoriteDropIndex(
+  pages: readonly FavoritePageId[],
+  pageId: FavoritePageId,
+  targetId: FavoritePageId,
+  position: FavoriteDropPosition,
+): number | null {
+  const from = pages.indexOf(pageId);
+  const target = pages.indexOf(targetId);
+  if (from < 0 || target < 0) {
+    return null;
+  }
+  const insertion = position === "after" ? target + 1 : target;
+  return insertion > from ? insertion - 1 : insertion;
 }

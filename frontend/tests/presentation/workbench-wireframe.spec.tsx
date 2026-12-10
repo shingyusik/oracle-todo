@@ -1414,6 +1414,8 @@ describe("WorkbenchPageClient", () => {
     main.tabIndex = -1;
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveAttribute("aria-controls", "raven-navigation-drawer");
+    expect(trigger).toHaveTextContent(/^$/);
+    expect(trigger.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByRole("dialog", { name: "Raven navigation drawer" }))
       .toBeNull();
 
@@ -1424,6 +1426,8 @@ describe("WorkbenchPageClient", () => {
       name: "Close Raven navigation",
     });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(close).toHaveTextContent(/^$/);
+    expect(close.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(within(drawer).getByRole("navigation", { name: "Raven navigation" }))
       .toBeInTheDocument();
     expect(close).toHaveFocus();
