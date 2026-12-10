@@ -5217,7 +5217,7 @@ describe("WorkbenchPageClient", () => {
     expect(monthlyTrigger).toHaveFocus();
   });
 
-  it("keeps the weekly title pill and date navigator in the same leading toolbar group", async () => {
+  it("shows the weekly big title above the date navigator toolbar", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -5235,16 +5235,17 @@ describe("WorkbenchPageClient", () => {
     await user.click(screen.getByRole("button", { name: "Planner" }));
     await user.click(screen.getByRole("button", { name: "Weekly" }));
 
-    const titlePill = document.querySelector(".planner-view-pill");
+    const title = screen.getByRole("heading", { level: 1, name: "Weekly" });
     const trigger = screen.getByRole("button", { name: "Choose Weekly date" });
     const addButton = screen.getByRole("button", { name: "Add to Month Goals" });
-    const leadingGroup = trigger.closest(".planner-view-leading");
+    const dateBar = trigger.closest(".planner-view-control-bar");
 
-    expect(titlePill).not.toBeNull();
-    expect(leadingGroup).not.toBeNull();
-    expect(titlePill?.closest(".planner-view-leading")).toBe(leadingGroup);
+    expect(document.querySelector(".planner-view-pill")).toBeNull();
+    expect(title.closest(".page-title-row")).not.toBeNull();
+    expect(dateBar).not.toBeNull();
+    expect(title.closest(".page-title-row")?.contains(trigger)).toBe(false);
     expect(addButton.closest(".planner-view-actions")).not.toBeNull();
-    expect(leadingGroup).not.toBe(addButton.closest(".planner-view-actions"));
+    expect(dateBar?.contains(addButton)).toBe(false);
   });
 
   it("matches weekly and daily keyboard focus previews to their committed ranges", async () => {

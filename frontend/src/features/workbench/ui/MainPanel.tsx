@@ -10,8 +10,6 @@ import {
   IconPlus as Plus,
   IconArrowForwardUp as Redo2,
   IconDeviceFloppy as Save,
-  IconStar as Star,
-  IconStarFilled as StarFilled,
   IconTrash as Trash2,
   IconArrowBackUp as Undo2,
 } from "@tabler/icons-react";
@@ -24,6 +22,8 @@ import {
   type LedgerTabId,
   type WorkspaceChildTabId,
 } from "@/domain/workbench/navigation";
+import { PageFavoriteProvider } from "@/features/favorites/ui/PageFavoriteToggle";
+import { PageTitleRow } from "@/features/workbench/ui/PageTitleRow";
 import { useHealthController } from "@/features/health/hooks/useHealthController";
 import { HealthPanel } from "@/features/health/ui/HealthPanel";
 import { useLedgerController } from "@/features/ledger/hooks/useLedgerController";
@@ -154,81 +154,32 @@ export function MainPanel({ controller, mutationEpochs }: MainPanelProps) {
   }
 
   const leafTabId = controller.selection.leafTabId;
-  const favoriteToggleBar = isFavoritePageId(leafTabId) ? (
-    <PageFavoriteBar
-      label={favoritePageLabel(leafTabId)}
-      isFavorite={controller.isFavoritePage(leafTabId)}
-      onToggle={() => controller.toggleFavoritePage(leafTabId)}
-    />
-  ) : null;
-
-  if (controller.selection.mainTabId === "ledger" && isLedgerPanel(leafTabId)) {
-    return (
-      <main className="main-panel">
-        {favoriteToggleBar}
-        <LedgerWorkspace
-          leafTabId={leafTabId}
-          mutationEpoch={mutationEpochs?.ledger ?? 0}
-        />
-      </main>
-    );
-  }
-
-  if (controller.selection.mainTabId === "health" && isHealthPanel(leafTabId)) {
-    return (
-      <main className="main-panel">
-        {favoriteToggleBar}
-        <HealthWorkspace
-          leafTabId={leafTabId}
-          mutationEpoch={mutationEpochs?.health ?? 0}
-        />
-      </main>
-    );
-  }
-
-  if (isPlannerPanel(leafTabId)) {
-    return (
-      <main className="main-panel">
-        {favoriteToggleBar}
-        <PlannerPanel controller={controller} />
-      </main>
-    );
-  }
+  const pageFavorite = isFavoritePageId(leafTabId) ? {
+    label: favoritePageLabel(leafTabId),
+    isFavorite: controller.isFavoritePage(leafTabId),
+    onToggle: () => controller.toggleFavoritePage(leafTabId),
+  } : null;
 
   return (
     <main className="main-panel">
-      {favoriteToggleBar}
-      <WorkspaceItemsTable controller={controller} />
-    </main>
-  );
-}
-
-function PageFavoriteBar({
-  label,
-  isFavorite,
-  onToggle,
-}: {
-  label: string;
-  isFavorite: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <div className="page-favorite-bar">
-      <button
-        type="button"
-        className="page-favorite-toggle"
-        aria-pressed={isFavorite}
-        aria-label={isFavorite ? `Remove ${label} from favorites` : `Add ${label} to favorites`}
-        onClick={onToggle}
-      >
-        {isFavorite ? (
-          <StarFilled size={15} aria-hidden="true" />
+      <PageFavoriteProvider value={pageFavorite}>
+        {controller.selection.mainTabId === "ledger" && isLedgerPanel(leafTabId) ? (
+          <LedgerWorkspace
+            leafTabId={leafTabId}
+            mutationEpoch={mutationEpochs?.ledger ?? 0}
+          />
+        ) : controller.selection.mainTabId === "health" && isHealthPanel(leafTabId) ? (
+          <HealthWorkspace
+            leafTabId={leafTabId}
+            mutationEpoch={mutationEpochs?.health ?? 0}
+          />
+        ) : isPlannerPanel(leafTabId) ? (
+          <PlannerPanel controller={controller} />
         ) : (
-          <Star size={15} aria-hidden="true" />
+          <WorkspaceItemsTable controller={controller} />
         )}
-        <span>{isFavorite ? "Favorited" : "Favorite"}</span>
-      </button>
-    </div>
+      </PageFavoriteProvider>
+    </main>
   );
 }
 
@@ -1698,11 +1649,9 @@ function PlannerControlToolbar({
 }) {
   return (
     <div className="planner-view-controls">
+      <PageTitleRow title={controller.panel.title} />
       <div className="planner-view-control-bar">
-        <div className="planner-view-leading">
-          <div className="planner-view-pill">{controller.panel.title}</div>
-          <PlannerPeriodNavigation controller={controller} />
-        </div>
+        <PlannerPeriodNavigation controller={controller} />
       </div>
     </div>
   );
@@ -4711,7 +4660,7 @@ function WorkspaceItemsTableContent({ controller }: MainPanelProps) {
   return (
     <section className="items-section">
       <header className="workspace-table-header">
-        <div className="workspace-table-header-row">
+        <PageTitleRow title={panel.title}>
           <TableViewControls adapter={controlsAdapter} />
           <button
             className="items-toolbar-button"
@@ -4722,7 +4671,7 @@ function WorkspaceItemsTableContent({ controller }: MainPanelProps) {
           >
             <Trash2 size={16} aria-hidden="true" />
           </button>
-        </div>
+        </PageTitleRow>
         <TableViewTabs
           scopeId={scope}
           title={panel.title}
