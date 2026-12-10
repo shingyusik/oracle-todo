@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { favoritePageIds, favoritePageLabel } from "@/domain/workbench/navigation";
 import { FAVORITES_PREFERENCE_URL } from "@/features/favorites/model/favorites-model";
 import { WorkbenchPageClient } from "@/features/workbench/ui/WorkbenchPageClient";
 
@@ -136,6 +137,51 @@ describe("sidebar favorites and page favorite toggle", () => {
     await user.click(screen.getByRole("button", { name: "Remove Daily from favorites" }));
     expect(getFavoriteLabels()).toEqual(["Transactions"]);
     await waitFor(() => expect(savedWrites.at(-1)).toEqual(["transactions"]));
+  });
+
+  it.each(favoritePageIds.map((page) => ({ page, label: favoritePageLabel(page) })))(
+    "renders $label with the shared big title row and an icon-only favorite toggle",
+    async ({ page, label }) => {
+      mockWorkbenchFetch({ initialFavorites: [page] });
+      render(<WorkbenchPageClient />);
+
+      const toggle = await screen.findByRole("button", { name: `Remove ${label} from favorites` });
+      const titleRow = toggle.closest(".page-title-row");
+      expect(titleRow).not.toBeNull();
+      expect(
+        within(titleRow as HTMLElement).getByRole("heading", { level: 1, name: label }),
+      ).toBeInTheDocument();
+      expect(toggle).toHaveTextContent(/^$/);
+      expect(toggle).toHaveAttribute("title", `Remove ${label} from favorites`);
+      expect(toggle).toHaveAttribute("aria-pressed", "true");
+      expect(document.querySelector(".planner-view-pill")).toBeNull();
+      expect(document.querySelector(".page-favorite-bar")).toBeNull();
+    },
+  );
+
+  it("keeps existing top-right page buttons on the title row beside the favorite", async () => {
+    mockWorkbenchFetch({ initialFavorites: ["tasks"] });
+    render(<WorkbenchPageClient />);
+
+    const toggle = await screen.findByRole("button", { name: "Remove Tasks from favorites" });
+    const titleRow = toggle.closest(".page-title-row") as HTMLElement;
+    expect(within(titleRow).getByRole("button", { name: "Archive selected items" })).toBeInTheDocument();
+  });
+
+  it.each([
+    { page: "daily", label: "Daily", control: "Choose Daily date" },
+    { page: "weekly", label: "Weekly", control: "Choose Weekly date" },
+    { page: "transactions", label: "Transactions", control: "Add transaction" },
+    { page: "diet", label: "Diet", control: "Add diet entry" },
+  ])("keeps $label page controls below the title row", async ({ page, label, control }) => {
+    mockWorkbenchFetch({ initialFavorites: [page] });
+    render(<WorkbenchPageClient />);
+
+    const toggle = await screen.findByRole("button", { name: `Remove ${label} from favorites` });
+    const titleRow = toggle.closest(".page-title-row") as HTMLElement;
+    const controlButton = await screen.findByRole("button", { name: control });
+    expect(titleRow).not.toBeNull();
+    expect(titleRow.contains(controlButton)).toBe(false);
   });
 
   it("lands on the first saved favorite page on startup", async () => {

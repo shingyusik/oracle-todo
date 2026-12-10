@@ -19,6 +19,7 @@ import {
   type Option,
   type TableViewControlsAdapter,
 } from "@/features/workbench/ui/TableViewControls";
+import { PageTitleRow } from "@/features/workbench/ui/PageTitleRow";
 import { TableViewTabs } from "@/features/workbench/ui/TableViewTabs";
 
 const empty = {
@@ -69,7 +70,7 @@ export function HealthTableViewHeader({
   const archiveLabel = `Archive selected ${noun} entries`;
   return (
     <header className="workspace-table-header">
-      <h1 id={headingId}>{title}</h1>
+      <PageTitleRow title={title} headingId={headingId} />
       <div className="workspace-table-header-row ledger-table-header-row">
         <TableViewTabs
           scopeId={scope}
